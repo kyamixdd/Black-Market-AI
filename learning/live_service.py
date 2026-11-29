@@ -14,7 +14,7 @@ import numpy as np
 from river import compose, preprocessing, tree
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
 
-from config import AUTO_MODEL_TRAINING, MODELS_DIR, SCANNER_ANALYSIS_BATCH_SIZE, MIN_VALIDATION_ACCURACY, MIN_VALIDATION_F1
+from config import AUTO_MODEL_TRAINING, MODELS_DIR, SCANNER_ANALYSIS_BATCH_SIZE, MIN_VALIDATION_ACCURACY, MIN_VALIDATION_F1, WALK_FORWARD_MIN_SAMPLES
 from core.event_models import EventType, make_event
 from learning.feature_engine import FeatureEngine
 from learning.outcome_labeler import DIRECTIONAL_LABEL_THRESHOLD, OutcomeLabeler
@@ -65,7 +65,10 @@ class LiveLearningService:
         self.predictor = orchestrator.intelligence.predictor
         self.features = FeatureEngine()
         self.trainer = ModelTrainer(self.repo)
-        self.trainer.validator = WalkForwardValidator(n_splits=3, min_train_size=100)
+        # Validation strength must come from configuration; a hardcoded
+        # min_train_size would weaken the walk-forward gate below the
+        # project-wide promotion floor.
+        self.trainer.validator = WalkForwardValidator(n_splits=3, min_train_size=WALK_FORWARD_MIN_SAMPLES)
         self.state = "waiting"
         self.training_samples = 0
         self.last_training_at: str | None = None
@@ -689,14 +692,15 @@ class LiveLearningService:
                 logger.exception("Unable to apply online update for prediction %s", prediction.prediction_id)
         if updates:
             self.river_updates += updates
-            # Apply the updated River model back to the predictor so live
-            # inference uses the online-learned weights
-            self.predictor.river_model = self._river_model
+            # Non-negotiable: the online model is a shadow candidate only. It
+            # never feeds live inference until it passes the out-of-sample
+            # promotion gate (see predictor._load_latest and the repository
+            # model registry), so it is persisted but NOT injected here.
             log_event(
                 logger, logging.INFO, "learning_online_updates_applied",
                 component="learning", operation="learn_resolved_predictions",
                 outcome="SUCCESS", eligible_count=updates,
-                details=f"total_online_updates={self.river_updates}",
+                details=f"total_online_updates={self.river_updates}; held_as_shadow_pending_promotion_gate",
             )
         return updates
 

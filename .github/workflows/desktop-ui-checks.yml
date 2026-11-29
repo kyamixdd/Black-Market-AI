@@ -4,10 +4,12 @@ on:
   pull_request:
     branches:
       - black-market-ai-beta
+      - Black-Market-AI-Beta-1.0.1
       - main
   push:
     branches:
       - black-market-ai-beta
+      - Black-Market-AI-Beta-1.0.1
       - main
 
 permissions:

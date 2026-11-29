@@ -1,6 +1,8 @@
 """Autonomous paper engine and Telegram controls."""
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 
@@ -17,7 +19,9 @@ class AutonomousControlRequest(BaseModel):
 
 @router.get("/autonomous/status")
 async def autonomous_status():
-    return get_bridge().orch.get_autonomous_status()
+    # get_autonomous_status performs synchronous SQLite reads; keep the
+    # event loop free for market streaming.
+    return await asyncio.to_thread(get_bridge().orch.get_autonomous_status)
 
 
 @router.get("/autonomous/decisions")
@@ -33,7 +37,7 @@ async def autonomous_control(request: AutonomousControlRequest):
     if REAL_TRADING_ENABLED or not PAPER_TRADING_ENABLED:
         raise HTTPException(status_code=409, detail="Autonomous execution is restricted to paper trading.")
     if request.enabled:
-        status = bridge.orch.get_autonomous_status()
+        status = await asyncio.to_thread(bridge.orch.get_autonomous_status)
         readiness = [reason for reason in status.get("readiness_reasons", []) if reason != "backend_engine_stopped"]
         if readiness:
             raise HTTPException(status_code=409, detail="Autonomous entries cannot resume: " + ", ".join(readiness))
@@ -41,7 +45,7 @@ async def autonomous_control(request: AutonomousControlRequest):
         bridge.update_settings({"autonomous_enabled": request.enabled})
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=422, detail="Autonomous state could not be persisted safely.") from exc
-    return bridge.orch.get_autonomous_status()
+    return await asyncio.to_thread(bridge.orch.get_autonomous_status)
 
 
 @router.get("/telegram/status")

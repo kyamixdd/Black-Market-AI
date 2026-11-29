@@ -45,6 +45,7 @@ class WebSocketManager:
         self._last_message_ms: int | None = None
         self._last_message_by_market: dict[str, int | None] = {"SPOT": None, "FUTURES": None}
         self._reconnect_attempts = 0
+        self._dropped_messages = 0
         self._lifecycle_lock = asyncio.Lock()
 
     def add_handler(self, handler: Callable[[dict], Awaitable[None]]) -> None:
@@ -89,14 +90,19 @@ class WebSocketManager:
                             if not isinstance(data, dict):
                                 continue
                             message_time = int(time.time() * 1000)
-                            self._last_message_ms = message_time
-                            self._last_message_by_market[market] = message_time
                             data["_market"] = market
                             handlers = list(self._handlers)
                             if handlers and len(self._handler_tasks) < 1000:
+                                # Only advance the freshness clock for messages that are
+                                # actually dispatched; dropped messages must not keep the
+                                # market reporting LIVE.
+                                self._last_message_ms = message_time
+                                self._last_message_by_market[market] = message_time
                                 task = asyncio.create_task(self._dispatch_handlers(handlers, data))
                                 self._handler_tasks.add(task)
                                 task.add_done_callback(self._handler_tasks.discard)
+                            else:
+                                self._dropped_messages += 1
                     finally:
                         self._connected_connections = max(0, self._connected_connections - 1)
                         self._connected_by_market[market] = max(
@@ -169,6 +175,12 @@ class WebSocketManager:
             "last_message_ms": last_message_ms,
             "message_age_ms": age,
             "reconnect_attempts": self._reconnect_attempts,
+            "dropped_messages": self._dropped_messages,
+            # Aggregate sockets across markets; the orchestrator health check
+            # reads this key to decide whether any connection is alive.
+            "active_connections": sum(
+                status["connected_connections"] for status in markets.values()
+            ),
             "active_streams": len(self._spot_streams) + len(self._futures_streams),
             "markets": markets,
         }
@@ -190,8 +202,10 @@ class WebSocketManager:
                     self._start_market_tasks(market, base_url, streams)
                 return
 
-            spot_changed = spot_streams != self._spot_streams
-            futures_changed = futures_streams != self._futures_streams
+            # Membership comparison, not order: scanner re-ranks streams each cycle by
+            # volume, and order-only changes must not tear down the live sockets.
+            spot_changed = set(spot_streams) != set(self._spot_streams)
+            futures_changed = set(futures_streams) != set(self._futures_streams)
             if not spot_changed and not futures_changed:
                 return
             if spot_changed:

@@ -1,0 +1,30 @@
+schema_version: 1
+module_path: ""
+title: BlackMarket AI — Autonomous Paper Trading Platform
+scope:
+    - README.md
+    - SECURITY.md
+    - .gitignore
+    - pyproject.toml
+    - requirements.txt
+    - config.py
+    - main.py
+    - BUILD_WINDOWS_INSTALLER.bat
+    - CHECK_BLACKMARKET.bat
+    - START_BLACKMARKET.bat
+    - START_BLACKMARKET_DEV.bat
+    - STOP_BLACKMARKET.bat
+    - START_TERMINAL.bat
+    - install_unix.sh
+    - install_windows.ps1
+    - run_unix.sh
+    - run_windows.ps1
+    - test_unix.sh
+    - test_windows.ps1
+    - build_release.ps1
+    - build_release.sh
+    - final task.txt
+    - LICENSE
+source_files: []
+depends_on: []
+related_to: []

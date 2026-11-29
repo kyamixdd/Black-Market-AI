@@ -1,0 +1,124 @@
+digraph BlackMarketSignalFlow {
+  graph [
+    label="Market data → signal → paper-trade flow\nCurrent code path with blocked branches and audit hotspots | baseline 4281df1",
+    labelloc=t,
+    rankdir=TB,
+    bgcolor="white",
+    fontname="Segoe UI",
+    fontsize=18,
+    nodesep=0.3,
+    ranksep=0.5,
+    compound=true
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=9.5, color="#475569", fillcolor="#f8fafc", margin="0.11,0.07"];
+  edge [fontname="Segoe UI", fontsize=8.5, color="#64748b", arrowsize=0.65];
+
+  subgraph cluster_market {
+    label="1. Public market ingestion";
+    color="#fcd34d";
+    rest [shape=ellipse, fillcolor="#fef9c3", label="Binance public REST\ntickers + klines"];
+    ws [shape=ellipse, fillcolor="#fef9c3", label="Binance public WS\nSpot ticker / Futures bookTicker"];
+    scanner [label="Scanner\nrank eligible symbols\n30s loop + work duration"];
+    cache [label="Shared market cache\nreceipt-time snapshot"];
+    candles [label="Candle manager\nhistorical + memory cache"];
+    integrity [label="Integrity guardian\n1h freshness + continuity"];
+    rest -> scanner [label="poll"];
+    ws -> cache [label="validated payload"];
+    scanner -> cache [label="snapshots"];
+    scanner -> candles [label="refresh configured timeframes"];
+  }
+
+  subgraph cluster_signal {
+    label="2. Signal generation and validation";
+    color="#93c5fd";
+    strategies [label="5 strategy families\nMomentum / Breakout / Trend\nMeanReversion / Reversal"];
+    regime [label="Trend summary\ncomputed on first signal only"];
+    dedup [label="Dedup cache\nsymbol+market+strategy+direction\n5-minute TTL"];
+    validator [label="Signal validator\nfields, finite prices, SL/TP, RR"];
+    confidence [label="Confidence engine\nthreshold >= 0.65"];
+    proposed [shape=note, fillcolor="#dbeafe", label="SIGNAL_PROPOSED / direct evaluation"];
+    validated [shape=note, fillcolor="#d1fae5", label="SIGNAL_VALIDATED"];
+    rejected [shape=note, fillcolor="#fee2e2", label="SIGNAL_REJECTED"];
+    candles -> integrity [label="check"];
+    integrity -> strategies [label="allow / block"];
+    strategies -> regime [label="first valid signal"];
+    regime -> dedup [label="annotated signal"];
+    dedup -> validator [label="nonduplicate"];
+    validator -> confidence [label="valid"];
+    confidence -> validated [label="pass"];
+    confidence -> rejected [label="low confidence"];
+    validator -> rejected [label="invalid"];
+    strategies -> proposed [style=dashed, label="direct async path"];
+    proposed -> dedup [style=dashed];
+  }
+
+  subgraph cluster_execution_gate {
+    label="3. Paper-entry gate (current runtime is blocked here)";
+    color="#fca5a5";
+    modelgate [fillcolor="#fee2e2", label="Live model confidence gate\nactive registry match + calibration\nfresh snapshot + closed 15m/1h/4h/1d\n[direction agreement]"];
+    blocked [shape=note, fillcolor="#f1f5f9", label="BLOCKED\nNo active validated RF/XGB champion\nNo calibrated threshold\n[runtime: zero paper trades]"];
+    risk [fillcolor="#fef3c7", label="Risk validation\nstatic + adaptive limits\n[defect: limits diverge]"];
+    sizing [fillcolor="#fef3c7", label="Order sizing + leverage\n[defect: adaptive cap overwritten]"];
+    execution [fillcolor="#fef3c7", label="Simulated execution\nfees + spread + slippage"];
+    validated -> modelgate [label="orchestrator subscriber"];
+    modelgate -> blocked [label="fail closed"];
+    modelgate -> risk [label="pass"];
+    risk -> sizing [label="pass"];
+    sizing -> execution [label="pass"];
+  }
+
+  subgraph cluster_lifecycle {
+    label="4. Persistent paper lifecycle and exits";
+    color="#a7f3d0";
+    orders [label="Durable order claim\nOPEN / FILLING / FILLED"];
+    positions [label="Open Spot / Futures positions"];
+    marketevents [label="MARKET_DATA / MARKET_SNAPSHOT"];
+    exits [fillcolor="#fee2e2", label="Stops / TP / liquidation / funding\n[defect: exit path lacks uniform freshness]"];
+    close [label="Full / partial close\ntrade history + balance updates"];
+    sqlite [shape=cylinder, fillcolor="#fee2e2", label="SQLite\norders + positions + trade history\n[runtime] tables currently empty"];
+    execution -> orders [label="persist"];
+    orders -> positions [label="fill"];
+    positions -> marketevents [label="mark-to-market"];
+    marketevents -> exits [label="positive price only"];
+    exits -> close [label="simulate"];
+    close -> sqlite [label="atomic write"];
+    orders -> sqlite [label="atomic write"];
+    positions -> sqlite [label="persist"];
+  }
+
+  subgraph cluster_learning {
+    label="5. Learning and model governance";
+    color="#c4b5fd";
+    outcomes [label="Outcome labeler\nresolved predictions / closed trades"];
+    river [fillcolor="#fee2e2", label="River online learner\n[defect: inactive candidate injected\ninto live ensemble]"];
+    trainer [label="Trainer + walk-forward validation\nRF / XGB"];
+    registry [shape=cylinder, fillcolor="#ede9fe", label="Model registry + artifacts\n[defect: first-champion gate conflict]\n[defect: non-atomic activation/rollback]"];
+    predictor [fillcolor="#fee2e2", label="Predictor ensemble\n[defect: equal-weight RF/XGB/River]\n[defect: version may not identify ensemble]"];
+    close -> outcomes [label="POSITION_CLOSED"];
+    outcomes -> river [label="learn_one"];
+    river -> predictor [label="runtime assignment"];
+    outcomes -> trainer [label="dataset / labels"];
+    trainer -> registry [label="promotion evidence"];
+    registry -> predictor [label="aliases + reload"];
+    predictor -> modelgate [label="prediction", style=dashed];
+  }
+
+  hotspot1 [shape=note, style="dashed,filled", fillcolor="#fff7ed", label="H1: stale/failed non-1h data\ncan still be labeled LIVE\nmarket/data_integrity.py:98-108"];
+  hotspot2 [shape=note, style="dashed,filled", fillcolor="#fff7ed", label="H2: trend variable can be unbound\nintelligence/intelligence_core.py:97-99"];
+  hotspot3 [shape=note, style="dashed,filled", fillcolor="#fff7ed", label="H3: rejected signals enter dedup\nbefore validation\nintelligence/intelligence_core.py:125-140"];
+  hotspot4 [shape=note, style="dashed,filled", fillcolor="#fff7ed", label="H4: snapshot price timestamp is\nlocal receipt time, not exchange event time"];
+  integrity -> hotspot1 [style=dashed, arrowhead=none];
+  strategies -> hotspot2 [style=dashed, arrowhead=none];
+  dedup -> hotspot3 [style=dashed, arrowhead=none];
+  marketevents -> hotspot4 [style=dashed, arrowhead=none];
+
+  /* Evidence: market/scanner.py:82-241,312-436; exchange/websocket_manager.py;
+     market/candle_manager.py; market/data_integrity.py:24-108;
+     intelligence/intelligence_core.py:61-164; intelligence/decision_engine.py:21-46;
+     intelligence/signal_validator.py:11-43; core/orchestrator.py:460-646,849-946;
+     paper_trading/simulator.py; learning/live_service.py:494-718;
+     learning/predictor.py:59-100; learning/trainer.py; database/repositories.py.
+     Runtime: logs/blackmarket.log and data/blackmarket.db show repeated blocked
+     autonomous decisions and no completed paper-trade lifecycle.
+  */
+}

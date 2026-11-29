@@ -1,0 +1,1 @@
+Pure Python with `argparse` + `asyncio.run`; uses Pydantic's `model_validate`/`model_dump` on `IntelligenceConfig` to serialize the candidate intelligence config into the report.

@@ -1,0 +1,5 @@
+- Public analyzers in `analytics.py` return either a numeric result or `None` when inputs are insufficient, while volume/breadth helpers return a dict carrying a `status` field such as `INSUFFICIENT_DATA`, `INVALID_DATA`, `ZERO_BASELINE`, `READY`, or `UNAVAILABLE`.
+- All mutable shared state in `MarketCache` is guarded by a single `threading.RLock` acquired at the start of every read/write method, serializing concurrent REST and websocket updates.
+- Incoming exchange payloads are validated via `data_reliability.valid_price` / `valid_volume` / `valid_symbol` / `validate_candle` before being accepted into any cache or candle series.
+- Scanner lifecycle methods (`start`, `stop`, `_scan_market_tickers`) wrap each loop iteration in try/except that logs via both `logger` and `core.observability.log_event` with a structured `component="scanner"` event containing outcome and recommendation fields.
+- Timeframe constants are centralized in `candle_manager.TIMEFRAME_SECONDS` and used uniformly for interval arithmetic, staleness thresholds, and missing-candle gap detection rather than hard-coded literals.

@@ -1,0 +1,8 @@
+schema_version: 1
+module_path: benchmarks
+title: Assistant Outcome Deterministic Benchmark
+scope:
+    - benchmarks/
+source_files: []
+depends_on: []
+related_to: []

@@ -1,0 +1,1 @@
+Async client library for Binance Spot and USD-M Futures public REST and WebSocket endpoints, with rate limiting, clock sync, market discovery, and a symbol registry.

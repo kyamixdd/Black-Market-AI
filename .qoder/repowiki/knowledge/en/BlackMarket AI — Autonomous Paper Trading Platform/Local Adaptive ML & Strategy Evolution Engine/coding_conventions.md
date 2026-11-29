@@ -1,0 +1,6 @@
+- Chronological leakage prevention: all evaluation paths require aligned `timestamps` arrays and use `WalkForwardValidator.validate(..., purge_gap_ms=60*60*1000)` rather than random splits.
+- Promotion decisions flow exclusively through `ModelPromotionGate.evaluate(...)`, whose returned dict (with `validation_provenance`, `economic_evidence`, `models.rf/xgb`) is persisted verbatim in `evaluation_data` for auditability.
+- Model artifacts are versioned as `rf_{version}.pkl` / `xgb_{version}.json` / `scaler_{version}.pkl` under `MODELS_DIR`, with atomic alias updates via `.tmp` rename so `Predictor._load_latest()` never sees a half-written file.
+- Database mutations go through `repo._get_session()` context managers and call `session.expunge()` on returned ORM objects before returning them to callers.
+- Dataclass configuration objects (`PromotionCriteria`, `BacktestConfig`, `ExperimentConfig`, `EvaluationResult`, `BacktestTrade`, `BacktestResult`) expose `to_dict`/`from_dict` or default factories for JSON persistence.
+- Heavy third-party imports (joblib, xgboost, sklearn, river) are deferred inside methods rather than at module top, avoiding import overhead when ML is disabled.

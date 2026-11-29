@@ -1,0 +1,6 @@
+- Domain entities are declared as SQLAlchemy classes subclassing `Base` from `models.py`, each with an explicit `__tablename__` and columns typed via SQLAlchemy column types.
+- All database mutations go through the `Repository` class rather than direct model/session usage; callers construct a `Repository(session_maker)` and invoke typed methods like `save_signal`, `save_position`, `publish_public_strategy`.
+- Session handling uses a `with self._get_session() as session:` context manager pattern inside every repository method, ensuring automatic commit/rollback per operation.
+- Bulk writes use chunked batches of 500 rows with `sqlite_insert(...).on_conflict_do_update(index_elements=[...], set_={...})` for idempotent upserts on composite primary keys.
+- JSON-bearing columns (`take_profit`, `reasons`, `definition_json`, `payload_json`, `rules_json`, etc.) are serialized via `json.dumps` on write and deserialized via `json.loads` on read, often through shared helpers like `_json_value` / `_json_object`.
+- Timestamp fields consistently use `default=now_utc` and `onupdate=now_utc` where applicable, with `now_utc` returning `datetime.now(timezone.utc)`.

@@ -1,0 +1,11 @@
+schema_version: 1
+module_path: intelligence_core
+title: Signal Intelligence & Decision Pipeline
+scope:
+    - intelligence/
+source_files: []
+depends_on: []
+related_to:
+    - path: market_analytics
+    - path: paper_trading
+    - path: strategies

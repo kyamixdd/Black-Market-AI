@@ -1,0 +1,1 @@
+Requires three env vars defined in `.env.local`: `BLACKMARKET_BACKEND_URL` (HTTPS, no trailing slash), `BLACKMARKET_SESSION_SECRET` (≥32 random bytes, generated via the snippet in `.env.example`), and `BLACKMARKET_API_TOKEN`. Run `npm run dev` for development, `npm run lint` for TypeScript checks, and `npm run test:security` to execute the vendored rate-limiter unit tests.

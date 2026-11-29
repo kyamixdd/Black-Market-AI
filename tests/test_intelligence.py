@@ -127,8 +127,19 @@ async def test_intelligence_core():
     core = IntelligenceCore(bus, cm)
 
     signals = await core.analyze_symbol("BTCUSDT", "SPOT")
-    # Should generate at least one signal with our trending data
-    assert len(signals) >= 0  # May vary
+    # len >= 0 would pass even if the pipeline produced nothing; validate the
+    # structure and honesty of whatever was emitted instead.
+    assert isinstance(signals, list)
+    for signal in signals:
+        assert signal["symbol"] == "BTCUSDT"
+        assert signal["market"] == "SPOT"
+        assert signal["strategy"] in {
+            "momentum", "breakout", "trend_following", "mean_reversion", "reversal",
+        }
+        assert signal["direction"] in ("LONG", "SHORT", "BUY", "SELL")
+        assert signal["entry"] > 0
+        # No integrity guardian was wired, so freshness must not be claimed.
+        assert signal["data_freshness"] == "UNKNOWN"
 
 
 def test_signal_validator():

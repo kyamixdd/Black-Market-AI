@@ -10,7 +10,7 @@ The production product is the Tauri desktop application with a supervised Python
 
 ## 2. Repository baseline and audit method
 
-- Review date: 25 November 2026
+- Review date: 25 November 2026; verification and status sections refreshed on 30 November 2026 after the audit remediation and autonomous continuous-operation iteration.
 - Product version declared by project: `1.0.0`
 - Local Git state: branch `Black-Market-AI-Beta-1.0.1` at baseline commit `466dbc7`; the working tree contains uncommitted changes.
 - Audit type: source inventory, subsystem tracing, security/persistence/risk/market/ML/API/frontend review, documentation reconciliation, and local test/build checks.
@@ -64,7 +64,7 @@ The backend coordinates these main service areas:
 - `intelligence/` — feature engine, signal/decision validation, confidence handling and strategy selection.
 - `strategies/` — strategy interface and strategy families.
 - `paper_trading/` — simulator, fees, funding, liquidation, PnL and risk management.
-- `learning/` — dataset construction, training, prediction, backtesting, Strategy Lab, walk-forward validation, model lifecycle, comparison, trade review and strategy evolution.
+- `learning/` — dataset construction, training, prediction, backtesting, Strategy Lab, walk-forward validation, model lifecycle, comparison, trade review, strategy evolution and the always-on strategy-evolution service.
 - `monitoring/` — drift monitoring.
 - `database/` — SQLite connection, models and repositories.
 - `src_tauri/backend/api/` — FastAPI routes, schemas and WebSocket manager.
@@ -303,7 +303,9 @@ River provides an online-learning component, while outcome records and live-lear
 
 The repository includes market-regime detection/radar, strategy evolution/DNA, controlled evolution, drift monitoring, trade review, research persistence and model performance comparison.
 
-Controlled evolution is intended to propose bounded changes based on measured weakness and candidate/baseline reports. It is not unrestricted self-modifying code. Changes require explicit approval and version/rollback handling. The Stage 12 audit document notes that controlled-evolution proposal provenance and stale-proposal checks require hardening before they can be treated as a reliable promotion gate.
+Strategy-parameter evolution now runs as an always-on background service (`learning/evolution_service.py`, enabled by default via `AUTO_STRATEGY_EVOLUTION_ENABLED`): each cycle generates parameter experiments strictly within the declared `EVOLUTION_SPACE`, gates them through live-anchored backtests, runs a rolling out-of-sample shadow A/B test, automatically promotes accepted experiments onto the live intelligence strategies (or rejects them), and observes labeled accuracy afterward with automatic rollback on regression. Safety boundaries (risk limits) are never tunable, and status is exposed via the Telegram `/evolution` command.
+
+Controlled evolution (assistant intelligence configuration) is intentionally separate: it proposes bounded changes based on measured weakness and candidate/baseline reports. It is not unrestricted self-modifying code, it is not part of the automatic loop, and changes require explicit human approval plus version/rollback handling. The Stage 12 audit document notes that controlled-evolution proposal provenance and stale-proposal checks require hardening before they can be treated as a reliable promotion gate.
 
 Monitoring and drift components can identify changes in model/strategy behavior from recorded metrics. Alerts and conclusions depend on the underlying sample size and data quality.
 
@@ -467,9 +469,9 @@ Do not market the product as a money-making trading bot or promise returns. The 
 
 ## 17. Local verification evidence
 
-- Python regression tests: 670 passed and 3 live exchange tests deselected on Python 3.13; Python 3.12 was not run locally.
+- Python regression tests: 723 passed and 3 live exchange tests deselected on Python 3.13; Python 3.12 was not run locally. The backend additionally boots cleanly with the always-on learning and strategy-evolution services started behind fail-closed gates.
 - Python dependency audit reported no known vulnerabilities; `pip check` found no broken requirements. The Python wheel built successfully and included its required backend packages.
-- Desktop frontend: 16 service tests and production build passed; lint completed with warnings and the build reported a large main chunk.
+- Desktop frontend: 17 service tests and production build passed; lint reports 0 warnings/errors and the build still reports a large main chunk.
 - Responsive browser smoke passed at eight viewport widths, checking overflow, primary navigation, chart-settings interaction, and page errors. Full Tauri interaction and keyboard acceptance remain unverified.
 - The legacy Next.js source is retained but excluded from CI and desktop packaging; it has no supported production build, start command, or deployment workflow.
 - No current-head CI, Tauri installer, production exchange stream, backup restore, or financial-performance test was verified in this workspace. The current Starlette TestClient integration emits an httpx deprecation warning.

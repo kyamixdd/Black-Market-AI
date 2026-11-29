@@ -1,0 +1,1 @@
+aiohttp for async HTTP with bounded connectors (limit=16, limit_per_host=8); websockets for streaming; token-bucket rate limiting implemented in-process rather than via an external library.

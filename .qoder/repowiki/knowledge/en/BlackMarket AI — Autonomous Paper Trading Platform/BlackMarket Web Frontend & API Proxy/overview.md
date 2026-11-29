@@ -1,0 +1,1 @@
+Next.js 15 frontend that renders the BlackMarket UI and exposes a secure, rate-limited reverse proxy plus identity/health endpoints to the backend service.

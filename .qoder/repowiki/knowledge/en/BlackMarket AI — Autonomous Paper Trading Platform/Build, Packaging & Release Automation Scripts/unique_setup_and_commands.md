@@ -1,0 +1,1 @@
+`scripts/build_windows_installer.ps1` is the top-level entry point; it requires Python 3.12 on the build machine (used only to create a temporary venv for PyInstaller), Node.js/npm for the Tauri frontend, and a valid Tauri version in `blackmarket-desktop/src-tauri/tauri.conf.json`. The installer filename must match `_<version>_x64-setup.exe` or manifest generation will fail.

@@ -1,0 +1,8 @@
+The module is a Next.js 15 App Router application with two concerns layered on top of each other:
+
+- Server routes under `app/api/` act as the Node.js entry points. `backend/[...path]/route.ts` is the central reverse proxy: it validates origin, applies per-client rate limiting, forwards authenticated requests (Bearer token from `BLACKMARKET_API_TOKEN`, optional `X-BM-Community-Owner` header) to `BLACKMARKET_BACKEND_URL`, enforces request/response size caps, and special-cases `/api/events/stream` for SSE passthrough.
+- `identity/route.ts` issues an HMAC-signed `bm_community_owner` cookie (via `lib/community-owner.ts`) used by the backend to attribute community strategies; `health/route.ts` probes the upstream backend's `/health` endpoint.
+- The client side (`app/page.tsx` → `app/ui/shared-application.tsx`) renders the shared Tauri desktop UI imported from the sibling `blackmarket-desktop` package; `next.config.ts` extends webpack's resolve.modules so imports from `../../blackmarket-desktop` work in both local dev and Vercel builds.
+- Security primitives live in `lib/`: `community-owner.ts` implements HMAC-SHA256 signed cookies, `request-security.ts` wraps `rate-limit-core.mjs` (a vendored pure-JS rate limiter with its own `.d.mts` type declarations and unit tests) behind `sameOriginMutation` / `readLimitedBody` helpers.
+
+Dependency direction is one-way: routes depend on `lib/*`; `lib/*` has no Next.js dependency except `NextRequest` types. There is no client-side state store beyond what the shared desktop UI provides.

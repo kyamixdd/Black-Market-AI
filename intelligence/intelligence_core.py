@@ -97,7 +97,10 @@ class IntelligenceCore:
                     if not signals:
                         trend = self.trend_analyzer.get_trend_summary(market, symbol)
                     signal["regime"] = trend.get("regime", "UNKNOWN")
-                    signal["data_freshness"] = "LIVE"
+                    # Only claim LIVE when the data-integrity guardian actually
+                    # validated freshness/continuity; without a guardian the
+                    # freshness is unverified and must not be advertised as LIVE.
+                    signal["data_freshness"] = "LIVE" if self.integrity else "UNKNOWN"
                     # Multi-timeframe scoring using strategy selector
                     weight = self.strategy_selector.get_weight(signal["strategy"], signal.get("regime"))
                     signal["_weight"] = weight

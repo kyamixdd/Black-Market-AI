@@ -1,0 +1,5 @@
+- Scripts set `$ErrorActionPreference = "Stop"` and propagate failures by throwing on non-zero exit codes from child processes rather than relying on implicit error handling.
+- Version strings are validated against the strict regex `^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$` before being accepted as the product version.
+- Path resolution is done relative to the script's own location via `Split-Path -Parent $PSScriptRoot` / `fileURLToPath(import.meta.url)` instead of assuming a working directory.
+- Release artifacts written by scripts are placed under `release-output/` alongside a parallel checksum file (e.g. `release-manifest.json` paired with `installer.sha256`).
+- CI environment variables (`GITHUB_SHA`, `GITHUB_REF_NAME`, `GITHUB_RUN_ID`, `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`) are read with local fallbacks so the same scripts work both in GitHub Actions and ad-hoc.

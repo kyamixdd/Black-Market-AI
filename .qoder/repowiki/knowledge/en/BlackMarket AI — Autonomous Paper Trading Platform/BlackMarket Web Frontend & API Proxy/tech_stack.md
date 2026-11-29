@@ -1,0 +1,1 @@
+Next.js 15.5 App Router (Node runtime), React 19, Zustand for state, lightweight-charts for charts, axios for HTTP, @tauri-apps/api for desktop integration, and a vendored pure-JS rate limiter (`lib/rate-limit-core.{mjs,d.mts}`) with a separate test runner via `node --test`.

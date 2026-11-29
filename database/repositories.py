@@ -293,7 +293,10 @@ class Repository:
 
     def get_open_positions(self, market: str | None = None) -> list[PaperPositionModel]:
         with self._get_session() as session:
-            stmt = select(PaperPositionModel).where(PaperPositionModel.status == "OPEN")
+            # CLOSING positions still reserve capital and slots in the
+            # simulator's accounting; excluding them here would strand them
+            # (and their margin) across a restart or recovery pass.
+            stmt = select(PaperPositionModel).where(PaperPositionModel.status.in_(("OPEN", "CLOSING")))
             if market:
                 stmt = stmt.where(PaperPositionModel.market == market)
             return list(session.scalars(stmt).all())
@@ -362,15 +365,25 @@ class Repository:
     def save_partial_trade(self, trade: dict[str, Any], position: dict[str, Any]) -> str:
         """Persist a partial execution and its remaining open position atomically."""
         with self._get_session() as session:
-            session.add(TradeHistoryModel(
-                position_id=trade["position_id"], symbol=trade["symbol"], market=trade["market"],
-                side=trade["side"], entry_price=trade["entry_price"], exit_price=trade["exit_price"],
-                amount=trade["amount"], leverage=trade.get("leverage", 1.0), pnl=trade["pnl"],
-                pnl_pct=trade["pnl_pct"], fee=trade.get("fee", 0.0),
-                strategy=trade.get("strategy", "UNKNOWN"), signal_id=trade.get("signal_id"),
-                order_id=trade.get("order_id"), opened_at=trade["opened_at"],
-                closed_at=trade["closed_at"], close_reason=trade.get("close_reason", "PARTIAL"),
-            ))
+            # Idempotency: a retried partial close must not book the same
+            # realization twice into the learning/trade history.
+            duplicate = session.scalars(
+                select(TradeHistoryModel).where(
+                    TradeHistoryModel.position_id == trade["position_id"],
+                    TradeHistoryModel.closed_at == trade["closed_at"],
+                    TradeHistoryModel.amount == trade["amount"],
+                )
+            ).first()
+            if duplicate is None:
+                session.add(TradeHistoryModel(
+                    position_id=trade["position_id"], symbol=trade["symbol"], market=trade["market"],
+                    side=trade["side"], entry_price=trade["entry_price"], exit_price=trade["exit_price"],
+                    amount=trade["amount"], leverage=trade.get("leverage", 1.0), pnl=trade["pnl"],
+                    pnl_pct=trade["pnl_pct"], fee=trade.get("fee", 0.0),
+                    strategy=trade.get("strategy", "UNKNOWN"), signal_id=trade.get("signal_id"),
+                    order_id=trade.get("order_id"), opened_at=trade["opened_at"],
+                    closed_at=trade["closed_at"], close_reason=trade.get("close_reason", "PARTIAL"),
+                ))
             stored = session.get(PaperPositionModel, position["position_id"])
             if stored:
                 stored.amount = position["amount"]

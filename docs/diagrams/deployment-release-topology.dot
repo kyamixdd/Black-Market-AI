@@ -1,0 +1,101 @@
+digraph BlackMarketDeploymentRelease {
+  graph [
+    label="Deployment and release topology\nConfigured CI path vs verified local evidence | baseline 4281df1",
+    labelloc=t,
+    rankdir=TB,
+    bgcolor="white",
+    fontname="Segoe UI",
+    fontsize=18,
+    nodesep=0.35,
+    ranksep=0.55,
+    compound=true
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=10, color="#475569", fillcolor="#f8fafc", margin="0.12,0.08"];
+  edge [fontname="Segoe UI", fontsize=9, color="#64748b", arrowsize=0.7];
+
+  subgraph cluster_source {
+    label="Source and provenance";
+    color="#cbd5e1";
+    repo [label="Repository\nbranch Black-Market-AI-Beta-1.0.1\nHEAD 4281df1"];
+    dirty [shape=note, fillcolor="#fee2e2", label="Existing working-tree state\nmodified DB + log\nuntracked validation JSON"];
+    runtimeartifacts [shape=note, fillcolor="#fef3c7", label="Tracked generated/runtime content\n.next, data, logs, models, release-output"];
+    repo -> dirty [style=dashed, label="contains"];
+    repo -> runtimeartifacts [style=dashed, label="contains"];
+  }
+
+  subgraph cluster_ci {
+    label="Configured GitHub Actions path (not verified by a remote run)";
+    color="#93c5fd";
+    tag [shape=ellipse, fillcolor="#dbeafe", label="Push v* tag"];
+    verify [label="Verify tag/version\nscripts/verify_release_version.py"];
+    backendbuild [label="Python wheel + PyInstaller backend"];
+    frontendbuild [label="TypeScript + Vite production build"];
+    rustbuild [label="Rust / Tauri compile\ncargo check --locked"];
+    nsis [label="Windows NSIS installer"];
+    smoke [label="Clean install smoke\nrestricted PATH\nhealth + shutdown + uninstall"];
+    manifest [label="Checksum + provenance manifest"];
+    draft [shape=ellipse, fillcolor="#d1fae5", label="Draft GitHub release\n--verify-tag"];
+    tag -> verify;
+    verify -> backendbuild;
+    verify -> frontendbuild;
+    verify -> rustbuild;
+    backendbuild -> nsis;
+    frontendbuild -> nsis;
+    rustbuild -> nsis;
+    nsis -> smoke;
+    smoke -> manifest;
+    manifest -> draft;
+  }
+
+  subgraph cluster_local {
+    label="Verified local build evidence";
+    color "#fca5a5";
+    localbuild [label="Local NSIS artifact\n110,870,138 bytes"];
+    localmanifest [shape=note, fillcolor="#fee2e2", label="release-output/release-manifest.json\nsourceCommit=local-uncommitted\nsourceBranch=local\nworkflowRunId=null\nsignatureStatus=NotSigned"];
+    localhash [label="SHA-256 recorded\n559f9cde…a1f6b5"];
+    localbuild -> localmanifest [label="described by"];
+    localbuild -> localhash [label="recorded"];
+  }
+
+  subgraph cluster_machine {
+    label="Supported target: Windows desktop user machine";
+    color "#a7f3d0";
+    install [label="NSIS install\nper-user application"];
+    app [label="Tauri desktop executable"];
+    supervisor [label="Rust backend supervisor"];
+    python [label="Bundled Python backend\nno system Python required by design"];
+    loopback [shape=note, fillcolor="#dbeafe", label="Loopback trust boundary\n127.0.0.1:8765\nHTTP + WS + SSE + bearer token"];
+    userdata [shape=cylinder, fillcolor="#fee2e2", label="Local user data\nSQLite + settings + equity + models\nnot application-encrypted"];
+    install -> app;
+    app -> supervisor;
+    supervisor -> python [label="spawns"];
+    app -> loopback [label="webview calls"];
+    loopback -> python [label="authenticated requests"];
+    python -> userdata [label="reads / writes"];
+  }
+
+  subgraph cluster_network {
+    label="Outbound public network";
+    color "#fcd34d";
+    binance [shape=ellipse, fillcolor="#fef9c3", label="Binance public REST + WS\nmarket data only"];
+    telegram [shape=ellipse, fillcolor="#fef9c3", label="Telegram Bot API\noptional"];
+    python -> binance [label="HTTPS / WSS"];
+    python -> telegram [label="HTTPS if configured"];
+  }
+
+  unknown [shape=note, style="dashed,filled", fillcolor="#f1f5f9", label="Unknown / release evidence gaps\nRemote CI result for this exact commit\nClean-machine installer acceptance\nWindows upgrade/uninstall matrix\nAuthenticode signature and signer trust\nSustained production stream quality"];
+  draft -> unknown [style=dashed, label="requires evidence"];
+  localmanifest -> unknown [style=dashed, label="does not prove"];
+  install -> unknown [style=dashed, label="must validate"];
+
+  /* Evidence: .github/workflows/desktop-release.yml:1-113;
+     .github/workflows/desktop-ui-checks.yml:1-276;
+     scripts/build_windows_installer.ps1; scripts/write_release_manifest.ps1;
+     scripts/verify_release_version.py; blackmarket-desktop/src-tauri/tauri.conf.json;
+     blackmarket-desktop/src-tauri/src/backend.rs;
+     src_tauri/backend/main.py; release-output/release-manifest.json;
+     README.md:47-103; docs/RELEASE_READINESS.md.
+     No remote workflow, clean-machine, signing, or production-network result was
+     available to this audit. Dashed edges are evidence gaps, not confirmed deploys.
+  */
+}

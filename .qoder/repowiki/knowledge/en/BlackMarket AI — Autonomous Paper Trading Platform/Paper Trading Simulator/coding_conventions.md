@@ -1,0 +1,5 @@
+- Public classes are declared at module root and re-exported through `paper_trading/__init__.py` so callers import them from the package namespace rather than submodules.
+- Every numeric input is defensively cast via `float(...)` inside `try/except (TypeError, ValueError, OverflowError)` blocks before arithmetic, and results are validated with `math.isfinite` before use.
+- Mutating operations on balances or positions are wrapped in `async with self._account_lock:` to serialize concurrent access across async methods like `execute_signal`, `update_prices`, and `_close_position`.
+- External side effects (order/position/trade persistence) go through optional callable callbacks attached to the `Simulator` instance instead of direct I/O, allowing test doubles and real backends to be swapped in.
+- Position lifecycle states follow a fixed string enum pattern (`OPEN`, `CLOSING`, `CLOSED`, `FILLING`, `RECOVERY_REVIEW`) checked consistently via `pos.get('status', 'OPEN') in ('OPEN', 'CLOSING')` when counting active positions.

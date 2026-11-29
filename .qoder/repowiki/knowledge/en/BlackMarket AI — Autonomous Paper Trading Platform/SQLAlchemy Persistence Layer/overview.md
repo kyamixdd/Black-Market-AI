@@ -1,0 +1,1 @@
+SQLAlchemy-based persistence layer providing SQLite connection management, declarative domain models, and a unified Repository API for trading, strategy, and assistant data.

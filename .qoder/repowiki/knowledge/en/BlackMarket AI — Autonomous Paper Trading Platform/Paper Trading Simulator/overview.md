@@ -1,0 +1,1 @@
+In-memory paper trading engine that simulates Spot and Futures accounts, executes risk-checked signals, and tracks P&L, fees, funding, liquidation, and daily equity.

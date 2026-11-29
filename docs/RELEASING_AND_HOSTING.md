@@ -2,7 +2,7 @@
 
 ## Current audit status
 
-Reviewed 25 November 2026 at baseline commit `466dbc7` with uncommitted changes. A current-source 1.0.0 x64 NSIS installer was rebuilt locally after fixing missing SciPy and XGBoost contents in the frozen backend: 110,937,164 bytes, SHA-256 `c29e932e2efe8bfa793f2c5a4c0eb1a959cfdd7acb87232d97f8791c826f8d89`, Authenticode `NotSigned`, source `local-uncommitted`. Its bundled backend passed import and readiness/shutdown smoke tests with Python absent from `PATH`; the exact installer has not undergone install/upgrade/uninstall acceptance. Production stream testing and current-head CI remain unverified. Complete and record each acceptance step against a reviewed source revision before publishing.
+Reviewed 30 November 2026 at baseline commit `466dbc7` with uncommitted changes. The current-source 1.0.0 x64 NSIS installer was most recently rebuilt on 27–28 November (after earlier fixes for missing SciPy and XGBoost contents in the frozen backend): 110,870,138 bytes, SHA-256 `559f9cde6a2299ad2cfd8e96dd9e69e2cbdf1bd4aa82c617b5d279ffaaa1f6b5`, Authenticode `NotSigned`, source `local-uncommitted`. Its bundled backend passed import and readiness/shutdown smoke tests with Python absent from `PATH`; the exact installer has not undergone install/upgrade/uninstall acceptance. Production stream testing and current-head CI remain unverified. Complete and record each acceptance step against a reviewed source revision before publishing.
 
 ## Desktop release build
 

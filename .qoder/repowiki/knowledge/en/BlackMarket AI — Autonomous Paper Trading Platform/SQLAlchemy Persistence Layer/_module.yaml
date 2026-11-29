@@ -1,0 +1,8 @@
+schema_version: 1
+module_path: database_layer
+title: SQLAlchemy Persistence Layer
+scope:
+    - database/
+source_files: []
+depends_on: []
+related_to: []

@@ -1,0 +1,1 @@
+Desktop trading dashboard built with Tauri that embeds a React/Vite frontend and supervises the bundled Python BlackMarket backend, exposing REST, SSE, and WebSocket channels for market data, signals, portfolio, risk, and learning state.

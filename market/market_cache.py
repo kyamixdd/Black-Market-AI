@@ -145,7 +145,9 @@ class MarketCache:
                 return {"market": market, "state": MarketDataState.UNAVAILABLE.value,
                         "last_success": None, "last_exchange_event": None,
                         "data_source": "NONE", "age_seconds": None}
-            symbol, timestamp = max(timestamps.items(), key=lambda item: item[1])
+            # Conservative aggregate: report the OLDEST ticker timestamp, not the
+            # newest, so one fresh symbol cannot mask a market-wide stall.
+            symbol, timestamp = min(timestamps.items(), key=lambda item: item[1])
             age = max(0.0, (datetime.now(timezone.utc) - timestamp).total_seconds())
             state = (MarketDataState.STALE if age >= stale_after_seconds else
                      MarketDataState.DELAYED if age >= 30 else MarketDataState.LIVE)

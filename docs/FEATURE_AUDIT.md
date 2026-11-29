@@ -1,6 +1,6 @@
 # Feature and Implementation Audit
 
-Review date: 25 November 2026  
+Review date: 30 November 2026  
 Supported product: Tauri desktop + local Python backend  
 Trading mode: paper simulation only
 
@@ -43,9 +43,9 @@ The Diagnostics screen reports current backend/API/database/WebSocket/scanner/le
 | Application lifecycle and observability | `core/orchestrator.py`, `core/observability.py`, `core/event_bus.py`, `core/health_monitor.py`, `src_tauri/backend/main.py` | Implemented. Event-bus overflow is best-effort and can drop queued events; watchdog stall detection does not automatically restart components. |
 | Exchange access | `exchange/spot_client.py`, `exchange/futures_client.py`, `exchange/market_discovery.py`, `exchange/websocket_manager.py` | Public Binance market-data paths implemented. Production stream availability and recovery are unverified. No private order/signing path is supported. |
 | Market analysis | `market/`, `intelligence/` | Scanner, candles, features, regimes, freshness checks and signal validation implemented; outputs depend on input quality and service state. |
-| Strategies and research | `strategies/`, `learning/strategy_lab.py`, `src_tauri/backend/api/routes/research.py` | Strategy families, backtests, comparisons, reports and workspaces implemented; no profitability guarantee. |
+| Strategies and research | `strategies/`, `learning/strategy_lab.py`, `learning/strategy_evolution.py`, `src_tauri/backend/api/routes/research.py` | Strategy families, backtests, comparisons, reports, workspaces and the parameter-tuning evolution engine implemented; no profitability guarantee. |
 | Paper execution and risk | `paper_trading/`, `risk/`, API routes for positions/trades/risk | Simulated order lifecycle and risk controls implemented. Adaptive drawdown/correlation can be unavailable when evidence is not supplied. |
-| Learning/model lifecycle | `learning/`, API routes for learning | Outcome storage, training/evaluation, model registry and promotion checks implemented; fresh model training was not run for this change. |
+| Learning/model lifecycle | `learning/`, API routes for learning | Continuous autonomous loop implemented and verified at boot: outcome storage, bootstrap training, validation-gated automatic promotion, live prediction cycle, outcome labeling, automatic retrain, and the always-on strategy-parameter evolution service (`learning/evolution_service.py`) with backtest/shadow gates and automatic rollback. No fresh end-to-end promotion has occurred yet because gates are fail-closed until sufficient live data exists. |
 | Assistant | `src_tauri/backend/assistant_*.py`, assistant API routes | Local-data assistant, tools/tasks, feedback/preferences and memory paths implemented; optional external provider behavior depends on configuration. |
 | Persistence/recovery | `database/`, `core/disaster_recovery.py`, backup API routes | SQLite persistence, integrity and recovery code implemented. Restore acceptance remains unverified; application-level encryption is not provided. |
 | Notifications | `notifications/`, Telegram API routes | Optional Telegram integration implemented, disabled by default; live delivery is unverified. |
@@ -72,9 +72,12 @@ The FastAPI route surface is registered from `src_tauri/backend/api/routes/` and
 
 ## Verification Performed During This Implementation
 
-- Backend: `python -m pytest -q -m "not live"` using `.venv`: **670 passed, 3 live deselected**; one existing Starlette/httpx deprecation warning.
+Last re-run on the current working tree: 30 November 2026.
+
+- Backend: `python -m pytest -q -m "not live"` using `.venv`: **723 passed, 3 live deselected**, including 9 new strategy-evolution service tests. One existing Starlette/httpx deprecation warning.
+- Backend live boot (`main.py`): clean startup with no tracebacks; learning loop and evolution service both started; fail-closed gates observed.
 - Desktop services: `npm test`: **17 passed**.
 - TypeScript/Vite: production build passed after Diagnostics and metrics integration; the existing main-chunk warning remains (latest build approximately 567 kB).
-- Rust: `cargo test --manifest-path blackmarket-desktop/src-tauri/Cargo.toml --lib`: **5 passed**, including the final redaction marker checks.
-- Desktop lint: `npm run lint` completed with no reported issues after the final UI changes.
-- Windows installer: current-source 1.0.0 artifact is 63,416,271 bytes; SHA-256 `058d20af3191d98a8b8edecdce2e9cf272a51e76cc119924ede1fa99ed1f7db1`; manifest checksum matches; Authenticode `NotSigned`; clean-machine acceptance was not run.
+- Rust: `cargo test --manifest-path blackmarket-desktop/src-tauri/Cargo.toml --lib`: **6 passed**, including the final redaction marker checks.
+- Desktop lint: `npm run lint` reports **0 warnings/errors**.
+- Windows installer: latest current-source 1.0.0 artifact (2026-11-27 manifest) is 110,870,138 bytes; SHA-256 `559f9cde6a2299ad2cfd8e96dd9e69e2cbdf1bd4aa82c617b5d279ffaaa1f6b5`; manifest checksum matches the built artifact; Authenticode `NotSigned`; clean-machine acceptance was not run.

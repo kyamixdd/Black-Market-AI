@@ -1,0 +1,1 @@
+Cross-language build and release scripts that freeze the Python backend, assemble the Tauri desktop installer, generate symbol catalogs, run responsive smoke tests, and produce signed release manifests.

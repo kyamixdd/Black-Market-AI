@@ -110,4 +110,4 @@ jobs:
         run: |
           $installer = Get-ChildItem "blackmarket-desktop/src-tauri/target/release/bundle/nsis" -Filter "*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           $config = Get-Content "blackmarket-desktop/src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
-          gh release create "$env:GITHUB_REF_NAME" "$($installer.FullName)" "release-output/installer.sha256" "release-output/release-manifest.json" --draft --verify-tag --title "BlackMarket AI $($config.version) Beta" --notes-file RELEASE_NOTES.md
+          gh release create "$env:GITHUB_REF_NAME" "$($installer.FullName)" "release-output/installer.sha256" "release-output/release-manifest.json" --draft --verify-tag --title "BlackMarket AI $($config.version) Beta" --notes-file docs/RELEASE_NOTES.md

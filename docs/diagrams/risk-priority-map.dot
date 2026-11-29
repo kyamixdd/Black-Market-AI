@@ -1,0 +1,123 @@
+digraph BlackMarketRiskPriorities {
+  graph [
+    label="Prioritized risk and remediation map\nP0 = release/safety blocker, P1 = correctness/reliability, P2 = completion, P3 = hardening",
+    labelloc=t,
+    rankdir=TB,
+    bgcolor="white",
+    fontname="Segoe UI",
+    fontsize=18,
+    nodesep=0.35,
+    ranksep=0.6,
+    compound=true
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=9.5, color="#475569", fillcolor="#f8fafc", margin="0.11,0.07"];
+  edge [fontname="Segoe UI", fontsize=8.5, color="#64748b", arrowsize=0.65];
+
+  subgraph cluster_p0 {
+    label="P0 — immediate release and safety blockers";
+    color "#dc2626";
+    settings [fillcolor="#fee2e2", label="F-01 Critical\nSettings schema collision\ncan brick next startup"];
+    freshness [fillcolor="#fee2e2", label="F-02 High\nStale/incomplete data can reach\nentries, exits, limits, liquidation"];
+    adaptive [fillcolor="#fee2e2", label="F-03/F-22 High\nAdaptive risk cap overwritten;\nmanual paths bypass global switch"];
+    river [fillcolor="#fee2e2", label="F-04 High\nInactive River candidate enters\nlive inference without promotion"];
+    backtest [fillcolor="#fee2e2", label="F-06 High\nLegacy backtester lookahead\nand non-executable fills"];
+    tradehistory [fillcolor="#fee2e2", label="F-07 High\nDuplicate partial-trade rows\ncorrupt recovery/accounting"];
+    restore [fillcolor="#fee2e2", label="F-08 High\nBackup/restore omits equity state\nand does not reload runtime"];
+    supervisor [fillcolor="#fee2e2", label="F-09/F-10 High\nNo post-ready backend recovery;\nretry generations race"];
+    workspace [fillcolor="#fee2e2", label="F-11 High\nWorkspace restore accepts\nunvalidated nested dashboard state"];
+    cors [fillcolor="#fee2e2", label="F-12 High\nCORS omits PUT; desktop\nsettings/edit flows fail"];
+    patchrisk [fillcolor="#fee2e2", label="F-13 High\nPosition PATCH can widen risk\nwithout portfolio revalidation"];
+    champion [fillcolor="#fee2e2", label="F-20 High\nFirst-champion gate conflict\nprevents ML bootstrap"];
+    release [fillcolor="#fee2e2", label="F-27/F-29/F-30 High\nUnsigned local-uncommitted artifact;\ntracked runtime data; token rotation"];
+    cicrelease [fillcolor="#fee2e2", label="F-51/F-52 High\nMissing release-notes path;\ntagged release bypasses main gates"];
+    webproxy [fillcolor="#fee2e2", label="F-53 Critical if deployed\nLegacy web proxy exposes shared\nprivileged backend access"];
+  }
+
+  subgraph cluster_p1 {
+    label="P1 — correctness and reliability";
+    color "#ea580c";
+    symbol [fillcolor="#ffedd5", label="F-14/F-15\nUnicode discovery/validator mismatch;\ntrend variable may be unbound"];
+    timeframe [fillcolor="#ffedd5", label="F-33/F-34\nTimeframe contracts diverge;\nfreshness only checks 1h"];
+    activation [fillcolor="#ffedd5", label="F-05\nModel activation/rollback\nnot atomic or evidence-complete"];
+    events [fillcolor="#ffedd5", label="F-18/F-19\nEventBus drops; snapshots crowd\nout actionable history"];
+    ws [fillcolor="#ffedd5", label="F-17\nWebSocket clean-close churn;\nhealth can outlive valid payloads"];
+    daily [fillcolor="#ffedd5", label="F-39\nLazy UTC rollover and baseline\nreconstruction can misstate daily loss"];
+    strategy_lab [fillcolor="#ffedd5", label="F-36\nStrategy Lab metric/timeframe/cost\nand comparison defects"];
+    auth [fillcolor="#ffedd5", label="F-23\nShared-token remote mode has\nno per-user scopes or revocation"];
+  }
+
+  subgraph cluster_p2 {
+    label="P2 — feature completion and user correctness";
+    color "#ca8a04";
+    monitoring [fillcolor="#fef9c3", label="F-21\nMonitoring is volatile and\ndoes not notify"];
+    assistant [fillcolor="#fef9c3", label="F-37\nRecognized assistant constraints\nare ignored during execution"];
+    recoveryreview [fillcolor="#fef9c3", label="F-42\nRECOVERY_REVIEW orders have\nno resolution workflow"];
+    notification [fillcolor="#fef9c3", label="F-43\nNotification dedup recorded\nbefore successful delivery"];
+    ui [fillcolor="#fef9c3", label="F-24/F-44/F-47\nSilent nulls, overlapping refreshes,\nbrowser owner header, volume state"];
+    provenance [fillcolor="#fef9c3", label="F-38\nCommunity secret scanning and\nbacktest provenance are incomplete"];
+  }
+
+  subgraph cluster_p3 {
+    label="P3 — hardening, verification, maintainability";
+    color "#0284c7";
+    tests [fillcolor="#e0f2fe", label="F-50\nIntermittent watchdog test;\nweak assertions; missing integration tests"];
+    rust [fillcolor="#e0f2fe", label="F-26\nRust compile passed in isolation;\nfull bundle not produced"];
+    smoke [fillcolor="#e0f2fe", label="F-54\nInstaller smoke is network-dependent\nand does not prove fresh WS data"];
+    performance [fillcolor="#e0f2fe", label="F-32\nSync SQLite/model/backup work\ninside async loops; large UI chunk"];
+    accessibility [fillcolor="#e0f2fe", label="F-48\nDialog focus, table semantics,\nkeyboard and contrast gaps"];
+    complexity [fillcolor="#e0f2fe", label="F-49\nGod files, dead panels,\nduplicate local-auth implementations"];
+  }
+
+  gate0 [shape=octagon, fillcolor="#dcfce7", label="Release Gate A\nStartup, risk, data freshness,\nmodel governance, desktop recovery"];
+  gate1 [shape=octagon, fillcolor="#dcfce7", label="Release Gate B\nBacktest/trade/restore integrity,\nevent durability, deterministic tests"];
+  gate2 [shape=octagon, fillcolor="#dcfce7", label="Release Gate C\nFeature completion, UI/API contracts,\naccessibility and performance"];
+  gate3 [shape=octagon, fillcolor="#dcfce7", label="Release Gate D\nSigned clean CI artifact,\nclean-machine + upgrade/uninstall evidence"];
+
+  settings -> gate0;
+  freshness -> gate0;
+  adaptive -> gate0;
+  river -> gate0;
+  champion -> gate0;
+  supervisor -> gate0;
+  cors -> gate0;
+  patchrisk -> gate0;
+  workspace -> gate0;
+  cicrelease -> gate0;
+  webproxy -> gate0;
+
+  backtest -> gate1;
+  tradehistory -> gate1;
+  restore -> gate1;
+  activation -> gate1;
+  events -> gate1;
+  timeframe -> gate1;
+  symbol -> gate1;
+  daily -> gate1;
+  strategy_lab -> gate1;
+
+  monitoring -> gate2;
+  assistant -> gate2;
+  recoveryreview -> gate2;
+  notification -> gate2;
+  ui -> gate2;
+  provenance -> gate2;
+  auth -> gate2;
+
+  tests -> gate3;
+  rust -> gate3;
+  smoke -> gate3;
+  performance -> gate3;
+  accessibility -> gate3;
+  complexity -> gate3;
+  release -> gate3;
+
+  gate0 -> gate1 [label="then"];
+  gate1 -> gate2 [label="then"];
+  gate2 -> gate3 [label="then"];
+
+  /* Evidence and acceptance criteria are detailed in
+     docs/BlackMarket-AI-Full-Audit-Report.md, sections 8-11.
+     IDs correspond to the consolidated findings register in that report.
+     Severity is impact-based; confidence is recorded per finding there.
+  */
+}

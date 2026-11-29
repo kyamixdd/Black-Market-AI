@@ -1,0 +1,1 @@
+Run from the repository root: `python -m benchmarks.assistant_outcomes.evaluate --report benchmarks/assistant_outcomes/reports/v1.0.0.json`. For promotion gating: add `--baseline approved-baseline.json --enforce-promotion`; exit code 2 signals a failed promotion gate.

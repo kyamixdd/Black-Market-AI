@@ -177,9 +177,19 @@ class TelegramClient:
             if isinstance(model_confidence, (int, float)) else ""
         )
 
-        tp_list = signal.get("take_profit", [])
-        tp1 = tp_list[0] if tp_list else signal.get("entry", 0) * 1.02
-        tp2 = tp_list[1] if len(tp_list) > 1 else tp1 * 1.02
+        tp_list = signal.get("take_profit") or []
+        # Never invent 2% targets when the strategy provided none — a fabricated
+        # take-profit in an alert is false signal evidence.
+        tp1 = tp_list[0] if len(tp_list) > 0 else None
+        tp2 = tp_list[1] if len(tp_list) > 1 else None
+        tp1_line = (
+            f"🎯 <b>Target 1</b>: ${tp1:,.4f}\n" if isinstance(tp1, (int, float)) and tp1 > 0
+            else "🎯 <b>Target 1</b>: not defined by strategy\n"
+        )
+        tp2_line = (
+            f"🎯 <b>Target 2</b>: ${tp2:,.4f}\n" if isinstance(tp2, (int, float)) and tp2 > 0
+            else "🎯 <b>Target 2</b>: not defined by strategy\n"
+        )
 
         msg = (
             f"<b>🚀 BLACKMARKET AI — STRONG SETUP</b>\n\n"
@@ -187,8 +197,8 @@ class TelegramClient:
             f"{direction_emoji} <b>{signal['direction']}</b> | Regime: {regime}\n\n"
             f"📍 <b>Entry Zone</b>: ${signal['entry']:,.4f}\n"
             f"🛑 <b>Stop Loss</b>: ${signal['stop_loss']:,.4f}\n"
-            f"🎯 <b>Target 1</b>: ${tp1:,.4f}\n"
-            f"🎯 <b>Target 2</b>: ${tp2:,.4f}\n\n"
+            f"{tp1_line}"
+            f"{tp2_line}\n"
             f"📊 <b>Strategy score</b>: {strategy_score}%\n"
             f"{model_confidence_line}"
             f"🧠 <b>Strategy</b>: {signal.get('strategy', 'UNKNOWN')}\n"

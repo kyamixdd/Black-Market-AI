@@ -1,0 +1,1 @@
+Versioned, deterministic regression benchmark that evaluates assistant intent parsing, tool registry safety, memory relevance, and end-to-end completion accuracy against a fixed dataset.

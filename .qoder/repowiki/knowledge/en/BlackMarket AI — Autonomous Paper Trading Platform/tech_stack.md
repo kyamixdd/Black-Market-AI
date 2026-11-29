@@ -1,0 +1,1 @@
+Python ≥3.12 with FastAPI/Uvicorn for the backend API, SQLAlchemy+aiosqlite for persistence, Tauri + React/Vite for the desktop app, Next.js 15 for the web frontend, pytest+pytest-asyncio for tests, and build/release automation driven by PowerShell/Shell scripts.

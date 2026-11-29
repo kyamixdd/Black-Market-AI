@@ -7,7 +7,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Optional
 
@@ -261,34 +261,52 @@ class StrategyEvolutionEngine:
         content = json.dumps(self._baseline_configs, sort_keys=True)
         return hashlib.sha256(content.encode()).hexdigest()[:16]
 
-    def run_backtest(self, experiment_id: str) -> ExperimentResult:
-        """Run historical backtest for experiment."""
+    def run_backtest(self, experiment_id: str, lookback_days: int | None = None) -> ExperimentResult:
+        """Run historical backtest for experiment.
+
+        When ``lookback_days`` is provided the evaluation window is anchored to
+        the present (start = now - lookback_days, holdout = final fifth), which
+        lets the runtime evolution loop evaluate against freshly collected
+        candles. Without it the historical fixed window is preserved.
+        """
         config = self._experiments.get(experiment_id)
         if not config:
             raise ValueError(f"Experiment {experiment_id} not found")
 
         config.status = ExperimentStatus.BACKTESTING
 
-        # Apply parameter changes to create test configuration
-        test_params = self._apply_changes(config.parameter_changes)
+        # Create backtest config for the experiment window
+        if lookback_days:
+            end = datetime.now(timezone.utc)
+            start = end - timedelta(days=lookback_days)
+            bt_config = BacktestConfig(
+                start_date=start,
+                end_date=end,
+                holdout_start=end - timedelta(days=max(1, lookback_days // 5)),
+                initial_balance=500.0,
+                strategies=["momentum", "breakout", "trend_following", "mean_reversion", "reversal"],
+                timeframes=["15m", "1h", "4h"],
+                markets=["SPOT", "FUTURES"],
+            )
+        else:
+            bt_config = BacktestConfig(
+                start_date=datetime(2024, 1, 1, tzinfo=timezone.utc),
+                end_date=datetime(2024, 6, 30, tzinfo=timezone.utc),
+                holdout_start=datetime(2024, 6, 1, tzinfo=timezone.utc),
+                initial_balance=500.0,
+                strategies=["momentum", "breakout", "trend_following", "mean_reversion", "reversal"],
+                timeframes=["15m", "1h", "4h"],
+                markets=["SPOT", "FUTURES"],
+            )
 
-        # Create backtest config with the applied parameter changes
-        # Note: test_params contains strategy-level parameter overrides that affect
-        # strategy internals; BacktestConfig has no field for these (it only has
-        # parameter_grid for sensitivity sweeps), so they are not passed here.
-        bt_config = BacktestConfig(
-            start_date=datetime(2024, 1, 1, tzinfo=timezone.utc),
-            end_date=datetime(2024, 6, 30, tzinfo=timezone.utc),
-            holdout_start=datetime(2024, 6, 1, tzinfo=timezone.utc),
-            initial_balance=500.0,
-            strategies=["momentum", "breakout", "trend_following", "mean_reversion", "reversal"],
-            timeframes=["15m", "1h", "4h"],
-            markets=["SPOT", "FUTURES"],
-        )
-
-        # Run backtest with modified parameters
-        # This would inject parameters into strategies
-        result = self.backtester.run_backtest(bt_config)
+        # Run backtest with the experiment's parameter changes genuinely applied
+        # to the strategies; overrides are cleared in finally so the subsequent
+        # baseline comparison runs on shipped defaults.
+        try:
+            self.backtester.set_strategy_params(config.parameter_changes)
+            result = self.backtester.run_backtest(bt_config)
+        finally:
+            self.backtester.set_strategy_params(None)
 
         # Store result
         exp_result = ExperimentResult(
@@ -297,7 +315,7 @@ class StrategyEvolutionEngine:
         )
 
         # Compare with baseline
-        baseline_bt = self._run_baseline_backtest()
+        baseline_bt = self._run_baseline_backtest(lookback_days=lookback_days)
         exp_result.comparison = self._compare_results(
             exp_result.backtest_result,
             baseline_bt
@@ -338,8 +356,19 @@ class StrategyEvolutionEngine:
         self._active_shadow_experiment = experiment_id
         logger.info(f"Started shadow test for {experiment_id}")
 
-    def evaluate_shadow_test(self, experiment_id: str, days_completed: int) -> ExperimentResult:
-        """Evaluate shadow test results."""
+    def evaluate_shadow_test(
+        self,
+        experiment_id: str,
+        days_completed: int,
+        shadow_perf: Optional[dict] = None,
+        baseline_perf: Optional[dict] = None,
+    ) -> ExperimentResult:
+        """Evaluate shadow test results.
+
+        ``shadow_perf``/``baseline_perf`` allow an automated caller to supply
+        measured rolling out-of-sample evidence; when omitted the engine falls
+        back to reading experiment-tagged trades from the paper simulator.
+        """
         config = self._experiments.get(experiment_id)
         if not config:
             raise ValueError(f"Experiment {experiment_id} not found")
@@ -350,17 +379,21 @@ class StrategyEvolutionEngine:
         if days_completed < config.min_shadow_days:
             raise ValueError(f"Shadow test must run for at least {config.min_shadow_days} days")
 
-        # Get shadow performance from live paper trading
+        # Get shadow performance from live paper trading (or caller-provided evidence)
         # This would query the simulator for trades using this experiment's parameters
-        shadow_perf = self._get_shadow_performance(experiment_id)
+        if shadow_perf is None:
+            shadow_perf = self._get_shadow_performance(experiment_id)
+        else:
+            shadow_perf = dict(shadow_perf)
 
         result = self._results[experiment_id]
         result.shadow_result = shadow_perf
         result.shadow_result["days"] = days_completed
 
         # Compare shadow vs baseline
-        baseline_shadow = self._get_baseline_shadow_performance(days_completed)
-        result.comparison["shadow"] = self._compare_shadow_results(shadow_perf, baseline_shadow)
+        if baseline_perf is None:
+            baseline_perf = self._get_baseline_shadow_performance(days_completed)
+        result.comparison["shadow"] = self._compare_shadow_results(shadow_perf, baseline_perf)
 
         # Evaluate acceptance
         if self._evaluate_shadow_criteria(result):
@@ -427,17 +460,29 @@ class StrategyEvolutionEngine:
 
         return params
 
-    def _run_baseline_backtest(self) -> dict:
+    def _run_baseline_backtest(self, lookback_days: int | None = None) -> dict:
         """Run baseline backtest for comparison."""
-        bt_config = BacktestConfig(
-            start_date=datetime(2024, 1, 1, tzinfo=timezone.utc),
-            end_date=datetime(2024, 6, 30, tzinfo=timezone.utc),
-            holdout_start=datetime(2024, 6, 1, tzinfo=timezone.utc),
-            initial_balance=500.0,
-            strategies=["momentum", "breakout", "trend_following", "mean_reversion", "reversal"],
-            timeframes=["15m", "1h", "4h"],
-            markets=["SPOT", "FUTURES"],
-        )
+        if lookback_days:
+            end = datetime.now(timezone.utc)
+            bt_config = BacktestConfig(
+                start_date=end - timedelta(days=lookback_days),
+                end_date=end,
+                holdout_start=end - timedelta(days=max(1, lookback_days // 5)),
+                initial_balance=500.0,
+                strategies=["momentum", "breakout", "trend_following", "mean_reversion", "reversal"],
+                timeframes=["15m", "1h", "4h"],
+                markets=["SPOT", "FUTURES"],
+            )
+        else:
+            bt_config = BacktestConfig(
+                start_date=datetime(2024, 1, 1, tzinfo=timezone.utc),
+                end_date=datetime(2024, 6, 30, tzinfo=timezone.utc),
+                holdout_start=datetime(2024, 6, 1, tzinfo=timezone.utc),
+                initial_balance=500.0,
+                strategies=["momentum", "breakout", "trend_following", "mean_reversion", "reversal"],
+                timeframes=["15m", "1h", "4h"],
+                markets=["SPOT", "FUTURES"],
+            )
         result = self.backtester.run_backtest(bt_config)
         return self._serialize_backtest_result(result)
 
@@ -503,13 +548,10 @@ class StrategyEvolutionEngine:
     def _promote_experiment(self, experiment_id: str) -> None:
         """Promote experiment parameters to baseline."""
         config = self._experiments[experiment_id]
-        # Apply changes to baseline
-        for param_path, value in config.parameter_changes.items():
-            parts = param_path.split(".")
-            target = self._baseline_configs
-            for part in parts[:-1]:
-                target = target.setdefault(part, {})
-            target[parts[-1]] = value
+        # Route through _apply_changes so flat evolution-space keys (e.g.
+        # "rsi_period") land in their nested baseline location instead of
+        # creating inert top-level duplicates that no consumer reads.
+        self._baseline_configs = self._apply_changes(config.parameter_changes)
 
         logger.info(f"Promoted experiment {experiment_id} to baseline")
 

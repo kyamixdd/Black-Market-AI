@@ -1,0 +1,1 @@
+Python asyncio for concurrency; Pydantic v2 models for `Event` and settings validation; SQLite (via SQLAlchemy `Database`) as the durable store for events, positions and backups; gzip-compressed SQLite backups verified with `PRAGMA integrity_check`; optional `psutil` for system resource metrics in drift monitoring.

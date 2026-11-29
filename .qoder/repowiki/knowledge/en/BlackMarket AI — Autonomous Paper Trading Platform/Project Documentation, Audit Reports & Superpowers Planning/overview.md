@@ -1,0 +1,1 @@
+Repository documentation covering audit reports, release/readiness guides, diagrams, and the superpowers-driven desktop autonomous beta plan and design spec.

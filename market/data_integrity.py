@@ -95,13 +95,25 @@ class DataIntegrityGuardian:
         self._update_status(market, symbol, "anomaly", True, None)
         return True
 
-    def is_symbol_valid(self, market: str, symbol: str) -> bool:
+    def is_symbol_valid(self, market: str, symbol: str, timeframe: str | None = None) -> bool:
         """Determine if a symbol is valid for trading/signaling, allowing recovery."""
+        if timeframe is None:
+            # Gate on the finest timeframe that has data instead of a hardcoded
+            # "1h": fast timeframes go stale first, and a stale 1m/5m series
+            # must not slip through while the 1h series still looks fresh.
+            for tf in sorted(TIMEFRAME_SECONDS, key=TIMEFRAME_SECONDS.get):
+                if self.candles.get_series(market, symbol, tf, limit=1):
+                    timeframe = tf
+                    break
+            else:
+                self._update_status(market, symbol, "freshness", False, "No candle data")
+                return False
+
         # Always re-evaluate freshness and continuity so recovered symbols can heal
-        if not self.validate_freshness(market, symbol, "1h"):
+        if not self.validate_freshness(market, symbol, timeframe):
             return False
 
-        if not self.check_continuity(market, symbol, "1h"):
+        if not self.check_continuity(market, symbol, timeframe):
             return False
 
         status = self._get_status(market, symbol)

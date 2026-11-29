@@ -142,12 +142,20 @@ class TestLiquidationEngine:
 
     def test_margin_risk_detection(self):
         le = LiquidationEngine()
-        pos = {"market": "FUTURES", "side": "LONG", "entry_price": 50000.0, "leverage": 3.0}
-        # At 38000, margin ratio ~ 2.28, threshold * MMR = 1.2 * 0.05 = 0.06
-        # 2.28 > 0.06, so not at risk
-        assert le.is_at_risk(pos, 38000.0) is False
-        # At 36000, margin ratio ~ 2.16, still above 0.06
-        assert le.is_at_risk(pos, 36000.0) is False
+        long_pos = {"market": "FUTURES", "side": "LONG", "entry_price": 50000.0, "leverage": 3.0}
+        # Long liquidation price = 35833.33; at-risk zone = price <= 1.2x liq (43000)
+        assert le.is_at_risk(long_pos, 38000.0) is True   # only ~5.7% above liquidation
+        assert le.is_at_risk(long_pos, 36000.0) is True   # just above liquidation
+        assert le.is_at_risk(long_pos, 45000.0) is False  # comfortably above buffer
+        assert le.is_at_risk(long_pos, 50000.0) is False  # at entry, no risk
+        short_pos = {"market": "FUTURES", "side": "SHORT", "entry_price": 50000.0, "leverage": 3.0}
+        # Short liquidation price = 64166.67; at-risk zone = price >= liq / 1.2 (53472)
+        assert le.is_at_risk(short_pos, 60000.0) is True
+        assert le.is_at_risk(short_pos, 65000.0) is True
+        assert le.is_at_risk(short_pos, 52000.0) is False
+        # Spot positions have no liquidation risk
+        spot_pos = {"market": "SPOT", "side": "LONG", "entry_price": 50000.0}
+        assert le.is_at_risk(spot_pos, 10000.0) is False
 
 
 class TestFundingCalculator:

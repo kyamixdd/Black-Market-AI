@@ -1364,7 +1364,12 @@ class DashboardApp(App):
             drift_table.add_row("Drift Monitor", "[dim]Waiting for baseline samples[/dim]")
 
         drift_monitor = getattr(self.orchestrator, "drift_monitor", None)
-        recent_alerts = drift_monitor.get_recent_alerts(limit=8) if callable(getattr(drift_monitor, "get_recent_alerts", None)) else []
+        # get_recent_alerts signature is (severity, drift_type, hours); passing
+        # limit= raised TypeError on every dashboard refresh.
+        recent_alerts = (
+            list(drift_monitor.get_recent_alerts(hours=24)[-8:])
+            if callable(getattr(drift_monitor, "get_recent_alerts", None)) else []
+        )
         alert_table = Table(show_header=True, header_style="bold red", box=box.SIMPLE)
         alert_table.add_column("Severity")
         alert_table.add_column("Metric")

@@ -12,6 +12,15 @@ import numpy as np
 class BaseStrategy(ABC):
     def __init__(self, name: str):
         self.name = name
+        # Experiment-level parameter overrides (flat evolution-space keys such as
+        # "rsi_period"). Empty by default so live behaviour is untouched; the
+        # controlled-evolution engine sets/clears these around experiment runs.
+        self.params: dict[str, Any] = {}
+
+    def _p(self, key: str, default: Any) -> Any:
+        """Read a tunable parameter, falling back to the shipped default."""
+        value = self.params.get(key, default)
+        return default if value is None else value
 
     @abstractmethod
     def analyze(self, symbol: str, market: str, ohlc_data: dict[str, dict[str, np.ndarray]]) -> dict[str, Any] | None:

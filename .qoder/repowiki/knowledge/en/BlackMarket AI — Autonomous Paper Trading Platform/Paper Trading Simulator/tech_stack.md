@@ -1,0 +1,1 @@
+Pure Python async simulation using `asyncio.Lock` for mutual exclusion over account state; relies on the project's `core.event_bus` / `core.event_models` for event publication and `config` for risk/balance constants — no external trading libraries are imported inside this package.

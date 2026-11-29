@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .backtest_engine import BacktestConfig, BacktestResult, BacktestTrade, HistoricalBacktester, StrategyLaboratory
 from .dataset_builder import DatasetBuilder
+from .evolution_service import StrategyEvolutionService
 from .feature_engine import FeatureEngine
 from .model_manager import EvaluationResult, ModelManager, PromotionCriteria
 from .outcome_labeler import OutcomeLabeler
@@ -44,6 +45,7 @@ __all__ = [
     "Predictor",
     "SAFETY_BOUNDARIES",
     "StrategyEvolutionEngine",
+    "StrategyEvolutionService",
     "StrategyLaboratory",
     "WalkForwardValidator",
 ]

@@ -1,0 +1,197 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: en-US
+branch: Black-Market-AI-Beta-1.0.1
+nodes_managed: true
+exported_at: "2026-11-29T19:07:26Z"
+modules:
+    "":
+        dir_name: BlackMarket AI — Autonomous Paper Trading Platform
+        title: BlackMarket AI — Autonomous Paper Trading Platform
+        scope:
+            - README.md
+            - SECURITY.md
+            - .gitignore
+            - pyproject.toml
+            - requirements.txt
+            - config.py
+            - main.py
+            - BUILD_WINDOWS_INSTALLER.bat
+            - CHECK_BLACKMARKET.bat
+            - START_BLACKMARKET.bat
+            - START_BLACKMARKET_DEV.bat
+            - STOP_BLACKMARKET.bat
+            - START_TERMINAL.bat
+            - install_unix.sh
+            - install_windows.ps1
+            - run_unix.sh
+            - run_windows.ps1
+            - test_unix.sh
+            - test_windows.ps1
+            - build_release.ps1
+            - build_release.sh
+            - final task.txt
+            - LICENSE
+        source_files: []
+        children:
+            - benchmarks
+            - blackmarket_desktop
+            - blackmarket_web
+            - core_engine
+            - database_layer
+            - docs
+            - exchange_client
+            - intelligence_core
+            - learning_ml
+            - market_analytics
+            - paper_trading
+            - scripts_build
+            - strategies
+            - tests
+        depends_on: []
+        related_to: []
+    benchmarks:
+        dir_name: Assistant Outcome Deterministic Benchmark
+        title: Assistant Outcome Deterministic Benchmark
+        scope:
+            - benchmarks/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    blackmarket_desktop:
+        dir_name: BlackMarket AI Desktop App (Tauri + React)
+        title: BlackMarket AI Desktop App (Tauri + React)
+        scope:
+            - blackmarket-desktop/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: core_engine
+            - path: scripts_build
+            - path: tests
+    blackmarket_web:
+        dir_name: BlackMarket Web Frontend & API Proxy
+        title: BlackMarket Web Frontend & API Proxy
+        scope:
+            - blackmarket-web/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: core_engine
+    core_engine:
+        dir_name: Trading Engine Core & Runtime Orchestration
+        title: Trading Engine Core & Runtime Orchestration
+        scope:
+            - core/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: blackmarket_desktop
+            - path: blackmarket_web
+    database_layer:
+        dir_name: SQLAlchemy Persistence Layer
+        title: SQLAlchemy Persistence Layer
+        scope:
+            - database/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    docs:
+        dir_name: Project Documentation, Audit Reports & Superpowers Planning
+        title: Project Documentation, Audit Reports & Superpowers Planning
+        scope:
+            - docs/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    exchange_client:
+        dir_name: Binance Exchange Client Layer
+        title: Binance Exchange Client Layer
+        scope:
+            - exchange/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: market_analytics
+    intelligence_core:
+        dir_name: Signal Intelligence & Decision Pipeline
+        title: Signal Intelligence & Decision Pipeline
+        scope:
+            - intelligence/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: market_analytics
+            - path: paper_trading
+            - path: strategies
+    learning_ml:
+        dir_name: Local Adaptive ML & Strategy Evolution Engine
+        title: Local Adaptive ML & Strategy Evolution Engine
+        scope:
+            - learning/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: strategies
+    market_analytics:
+        dir_name: Market Data Pipeline & Technical Analysis
+        title: Market Data Pipeline & Technical Analysis
+        scope:
+            - market/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: exchange_client
+            - path: intelligence_core
+    paper_trading:
+        dir_name: Paper Trading Simulator
+        title: Paper Trading Simulator
+        scope:
+            - paper_trading/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: intelligence_core
+    scripts_build:
+        dir_name: Build, Packaging & Release Automation Scripts
+        title: Build, Packaging & Release Automation Scripts
+        scope:
+            - scripts/
+            - release-output/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: blackmarket_desktop
+    strategies:
+        dir_name: Trading Signal Strategies
+        title: Trading Signal Strategies
+        scope:
+            - strategies/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: intelligence_core
+            - path: learning_ml
+    tests:
+        dir_name: Pytest Test Suite for Black-Market AI
+        title: Pytest Test Suite for Black-Market AI
+        scope:
+            - tests/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: blackmarket_desktop

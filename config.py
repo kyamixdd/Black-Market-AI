@@ -48,7 +48,7 @@ USDM_FUTURES_ENABLED = _env_bool("USDM_FUTURES_ENABLED", True)
 
 SUPPORTED_TIMEFRAMES = ("1m", "3m", "5m", "15m", "30m", "1h", "4h", "1d", "1w")
 TIMEFRAME_PATTERN = r"^(?:" + "|".join(SUPPORTED_TIMEFRAMES) + r")$"
-TIMEFRAMES = _env_str("TIMEFRAMES", ",".join(SUPPORTED_TIMEFRAMES)).split(",")
+TIMEFRAMES = [tf.strip() for tf in _env_str("TIMEFRAMES", ",".join(SUPPORTED_TIMEFRAMES)).split(",") if tf.strip()]
 
 # --- Paper capital ---
 SPOT_INITIAL_BALANCE = _env_float("SPOT_INITIAL_BALANCE", 500.0)
@@ -73,6 +73,12 @@ ADAPTIVE_LEARNING_ENABLED = _env_bool("ADAPTIVE_LEARNING_ENABLED", True)
 AUTO_MODEL_TRAINING = _env_bool("AUTO_MODEL_TRAINING", True)
 AUTO_PAPER_TRADING_ENABLED = _env_bool("AUTO_PAPER_TRADING_ENABLED", True)
 MODEL_VALIDATION_REQUIRED = _env_bool("MODEL_VALIDATION_REQUIRED", True)
+
+# --- Strategy evolution ---
+# Continuous autonomous strategy evolution (backtest -> shadow -> promote/rollback).
+AUTO_STRATEGY_EVOLUTION_ENABLED = _env_bool("AUTO_STRATEGY_EVOLUTION_ENABLED", True)
+STRATEGY_EVOLUTION_INTERVAL_SECONDS = _env_int("STRATEGY_EVOLUTION_INTERVAL_SECONDS", 3600)
+STRATEGY_EVOLUTION_LOOKBACK_DAYS = _env_int("STRATEGY_EVOLUTION_LOOKBACK_DAYS", 14)
 
 # --- Telegram ---
 TELEGRAM_ENABLED = _env_bool("TELEGRAM_ENABLED", False)

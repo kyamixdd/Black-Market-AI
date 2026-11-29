@@ -1,0 +1,1 @@
+React 19 + Vite 8 + TypeScript 7 front-end; Tauri 2.12 + Rust 2024 edition back-end supervisor; bundled Python engine (numpy/pandas/scikit-learn/xgboost/pydantic) shipped as a frozen executable under `src-tauri/resources/backend/`; lightweight-charts for candlestick rendering; Zustand for a small global store; Tailwind v4 + PostCSS for styling.

@@ -1,0 +1,1 @@
+NumPy for feature vectors; async/await used at the pipeline boundary (`analyze_symbol`, `evaluate_signal`, `run_prioritized_scan`) while internal helpers remain synchronous; structured observability via `core.event_bus.EventBus` and `core.observability.log_event`.

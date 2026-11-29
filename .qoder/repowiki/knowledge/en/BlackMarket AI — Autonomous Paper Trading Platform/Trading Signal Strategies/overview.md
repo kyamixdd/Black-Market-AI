@@ -1,0 +1,1 @@
+Pluggable technical-analysis strategy implementations that consume OHLC data and emit standardized trading signals with entry, stop-loss, and take-profit levels.

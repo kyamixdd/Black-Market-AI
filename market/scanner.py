@@ -396,8 +396,16 @@ class Scanner:
                     symbol = item.get("symbol")
                     if not self.registry.is_eligible(symbol, "FUTURES"):
                         continue
-                    mark_price = float(item.get("markPrice", 0))
-                    funding_rate = float(item.get("lastFundingRate", 0))
+                    mark_price = item.get("markPrice")
+                    if not valid_price(mark_price):
+                        continue
+                    mark_price = float(mark_price)
+                    try:
+                        funding_rate = float(item.get("lastFundingRate") or 0.0)
+                    except (TypeError, ValueError, OverflowError):
+                        funding_rate = 0.0
+                    if not math.isfinite(funding_rate):
+                        funding_rate = 0.0
                     if mark_price > 0:
                         self.cache.update_mark(
                             "FUTURES", symbol, mark_price, funding_rate

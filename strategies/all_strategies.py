@@ -26,7 +26,7 @@ class TrendFollowingStrategy(BaseStrategy):
         sma20 = MomentumAnalyzer.sma(closes, 20)
         sma50 = MomentumAnalyzer.sma(closes, 50)
         price = float(closes[-1])
-        atr = VolatilityAnalyzer.atr(data["high"], data["low"], closes, 14)
+        atr = VolatilityAnalyzer.atr(data["high"], data["low"], closes, int(self._p("atr_period", 14)))
         if atr <= 0:
             return None
         if price > sma20 > sma50:
@@ -56,15 +56,17 @@ class MeanReversionStrategy(BaseStrategy):
         closes = data["close"]
         if len(closes) < 20:
             return None
-        bb = VolatilityAnalyzer.bollinger_bands(closes, 20, 2.0)
-        rsi = MomentumAnalyzer.rsi(closes, 14)
+        bb = VolatilityAnalyzer.bollinger_bands(
+            closes, int(self._p("bb_period", 20)), float(self._p("bb_std", 2.0))
+        )
+        rsi = MomentumAnalyzer.rsi(closes, int(self._p("rsi_period", 14)))
         price = float(closes[-1])
-        if price <= bb["lower"] and rsi < 30:
+        if price <= bb["lower"] and rsi < float(self._p("rsi_oversold", 30)):
             sl = price * 0.985
             tp = [bb["middle"], bb["upper"]]
             return self._make_signal(symbol, market, "LONG", tf, price, sl, tp, 75.0,
                                      ["Oversold BB lower touch", f"RSI low ({rsi:.1f})"])
-        if price >= bb["upper"] and rsi > 70:
+        if price >= bb["upper"] and rsi > float(self._p("rsi_overbought", 70)):
             sl = price * 1.015
             tp = [bb["middle"], bb["lower"]]
             return self._make_signal(symbol, market, "SHORT" if market == "FUTURES" else "SELL",
@@ -86,7 +88,7 @@ class ReversalStrategy(BaseStrategy):
         closes = data["close"]
         if len(closes) < 30:
             return None
-        rsi = MomentumAnalyzer.rsi(closes, 14)
+        rsi = MomentumAnalyzer.rsi(closes, int(self._p("rsi_period", 14)))
         price = float(closes[-1])
         # Divergence check heuristic
         if rsi < 25:

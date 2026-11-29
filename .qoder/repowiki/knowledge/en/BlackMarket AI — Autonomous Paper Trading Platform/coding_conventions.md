@@ -1,0 +1,4 @@
+- All runtime settings are read from environment variables via `config.py` helpers (`_env_str`, `_env_bool`, `_env_int`, `_env_float`) with sensible defaults — no secrets in source.
+- Subsystems communicate through the central `Orchestrator` and its `event_bus` rather than direct cross-module imports, keeping exchange/market/intelligence/learning/paper-trading layers decoupled.
+- Async code is structured around `asyncio.run` at the top level with explicit signal handlers for SIGINT/SIGTERM and graceful shutdown of orchestrator and event-bus tasks.
+- Logging is centralized through Python's `logging` module writing to `logs/blackmarket.log`, with an optional `DashboardLogHandler` when running in TUI mode.

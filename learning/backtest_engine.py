@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone, timedelta
 from typing import Any, Callable, Optional
 
@@ -21,6 +21,7 @@ from config import (
 from database.repositories import Repository
 from learning.walkforward_validator import WalkForwardValidator
 from market.candle_manager import CandleManager
+from market.regime_detector import RegimeDetector
 from market.trend_analyzer import TrendAnalyzer
 from paper_trading.fee_calculator import FeeCalculator
 from paper_trading.funding_calculator import FundingCalculator
@@ -147,20 +148,42 @@ class HistoricalBacktester:
             min_train_size=WALK_FORWARD_MIN_SAMPLES
         )
 
+    def set_strategy_params(self, params: dict | None) -> None:
+        """Apply (or clear with None) experiment-level parameter overrides.
+
+        Keys are flat evolution-space names ("rsi_period", "bb_std", ...);
+        dotted paths are normalised ("rsi.period" -> "rsi_period"). Strategies
+        fall back to shipped defaults for any key they do not read, so live
+        behaviour is unchanged when no overrides are set.
+        """
+        overrides = {str(k).replace(".", "_"): v for k, v in (params or {}).items()}
+        for strategy in self.strategies.values():
+            strategy.params = dict(overrides)
+
     def run_backtest(self, config: BacktestConfig) -> BacktestResult:
         """Execute a complete historical backtest."""
         logger.info(f"Starting backtest {config.start_date} to {config.end_date}")
 
-        # 1. Load historical data
-        self._load_historical_data(config)
+        # 1. Resolve the universe and validate historical data coverage
+        symbols = list(config.symbols) or self._get_eligible_symbols(config)
+        if not symbols:
+            raise ValueError(
+                "Backtest aborted: no symbols configured and the eligible-symbol "
+                "registry is empty; refusing to report an empty backtest as a result."
+            )
+        self._load_historical_data(config, symbols)
 
-        # 2. Run walk-forward validation if holdout specified
+        # 2. Holdout isolation: the out-of-sample window is evaluated on its own,
+        # and the in-sample simulation stops where the holdout begins, so holdout
+        # candles never influence in-sample trades, metrics, or parameter choice.
         oos_result = None
-        if config.holdout_start:
-            oos_result = self._run_out_of_sample(config)
+        main_config = config
+        if config.holdout_start and config.holdout_start < config.end_date:
+            oos_result = self._run_out_of_sample(config, symbols)
+            main_config = replace(config, end_date=config.holdout_start)
 
         # 3. Run main backtest simulation
-        trades, equity_curve = self._simulate_backtest(config)
+        trades, equity_curve = self._simulate_backtest(main_config, symbols)
 
         # 4. Calculate metrics
         metrics = self._calculate_metrics(trades, equity_curve, config.initial_balance)
@@ -181,10 +204,10 @@ class HistoricalBacktester:
         sortino = self._calculate_sortino(daily_returns)
         calmar = self._calculate_calmar(daily_returns, max_dd_pct)
 
-        # 8. Parameter sensitivity analysis
+        # 8. Parameter sensitivity analysis (in-sample window only)
         param_sensitivity = {}
-        if config.parameter_grid:
-            param_sensitivity = self._run_parameter_sensitivity(config)
+        if main_config.parameter_grid:
+            param_sensitivity = self._run_parameter_sensitivity(main_config)
 
         result = BacktestResult(
             config=config,
@@ -209,31 +232,55 @@ class HistoricalBacktester:
         logger.info(f"Backtest complete: {len(trades)} trades, Sharpe={sharpe:.2f}, MaxDD={max_dd_pct:.2f}%")
         return result
 
-    def _load_historical_data(self, config: BacktestConfig) -> None:
-        """Load and validate historical candle data."""
-        # Get symbols to test
-        if config.symbols:
-            symbols = config.symbols
-        else:
-            # Load all eligible from DB
-            all_syms = self.repo.get_eligible_symbols()
-            symbols = list(set(s.symbol for s in all_syms))
+    def _load_historical_data(self, config: BacktestConfig, symbols: list[str]) -> None:
+        """Validate that cached candles actually cover the simulated window.
 
+        Candles live in a bounded in-memory cache (there is no historical candle
+        database); a backtest must fail loudly when the requested window is not
+        covered instead of silently simulating on unrelated live data.
+        """
+        start_ms = int(config.start_date.timestamp() * 1000)
+        end_ms = int(config.end_date.timestamp() * 1000)
+        usable = 0
+        insufficient: list[str] = []
         for symbol in symbols:
             for market in config.markets:
                 for tf in config.timeframes:
-                    # Check if we have enough data
-                    if self.candles.has_enough_data(market, symbol, tf, min_count=200):
-                        continue
-                    # Could fetch from DB or exchange here
-                    pass
+                    series = self.candles.get_series(market, symbol, tf, limit=1_000_000)
+                    in_window = sum(
+                        1 for c in series if start_ms <= int(c["open_time"]) <= end_ms
+                    )
+                    expected = max(1, (end_ms - start_ms) // (self._tf_to_seconds(tf) * 1000))
+                    if in_window >= max(20, int(expected * 0.5)):
+                        usable += 1
+                    else:
+                        insufficient.append(f"{market}:{symbol}:{tf}({in_window}/{expected})")
+        if not usable:
+            raise ValueError(
+                "Backtest aborted: no symbol/market/timeframe series covers at least "
+                f"50% of the requested window ({len(insufficient)} insufficient series). "
+                "Collect historical candles first; the engine will not simulate on "
+                "unrelated live cache data."
+            )
+        if insufficient:
+            logger.warning(
+                "Backtest window lacks sufficient data for %d series: %s",
+                len(insufficient), insufficient[:10],
+            )
 
-    def _simulate_backtest(self, config: BacktestConfig) -> tuple[list[BacktestTrade], list[tuple[datetime, float]]]:
-        """Run the core backtest simulation."""
+    def _simulate_backtest(self, config: BacktestConfig, symbols: list[str]) -> tuple[list[BacktestTrade], list[tuple[datetime, float]]]:
+        """Run the core backtest simulation.
+
+        Chronological: at each simulated bar only fully closed candles at or
+        before the simulated clock are read (no look-ahead). Risk gates block
+        NEW entries only; open positions keep being managed (stops, targets,
+        liquidation) even while entries are halted.
+        """
         trades = []
         equity_curve = []
         current_balance = config.initial_balance
         open_positions: dict[str, BacktestTrade] = {}
+        last_prices: dict[str, float] = {}
         daily_pnl = 0.0
         last_day = None
 
@@ -252,58 +299,88 @@ class HistoricalBacktester:
                     daily_pnl = 0.0
                 last_day = current_time.date()
 
-            # Risk check - daily loss limit
-            if daily_pnl <= -config.initial_balance * (config.max_daily_loss_pct / 100):
-                # Skip trading for rest of day
-                current_time += timedelta(seconds=tf_seconds)
-                continue
+            # Risk gates block new entries only - exit management below must always run,
+            # otherwise halted days freeze stop-loss/take-profit state and corrupt results.
+            entries_halted = (
+                daily_pnl <= -config.initial_balance * (config.max_daily_loss_pct / 100)
+                or len(open_positions) >= config.max_positions
+            )
 
-            # Check position limit
-            if len(open_positions) >= config.max_positions:
-                current_time += timedelta(seconds=tf_seconds)
-                continue
+            if not entries_halted:
+                # Scan for signals on each symbol
+                for symbol in symbols:
+                    for market in config.markets:
+                        signal = self._generate_signal(symbol, market, current_time, config)
+                        if signal and self._should_take_signal(signal, config):
+                            trade = self._execute_trade(signal, current_time, config, current_balance)
+                            if trade:
+                                # Only added to open_positions here; appended to trades when closed
+                                open_positions[trade.trade_id] = trade
 
-            # Scan for signals on each symbol
-            for symbol in (config.symbols or self._get_eligible_symbols(config)):
-                for market in config.markets:
-                    signal = self._generate_signal(symbol, market, current_time, config)
-                    if signal and self._should_take_signal(signal, config):
-                        trade = self._execute_trade(signal, current_time, config, current_balance)
-                        if trade:
-                            # Only added to open_positions here; appended to trades when closed
-                            open_positions[trade.trade_id] = trade
-
-            # Update open positions
+            # Update open positions (always, even while entries are halted)
+            unrealized = 0.0
             for trade_id, trade in list(open_positions.items()):
-                exit_result = self._check_exit(trade, current_time, config)
-                if exit_result:
-                    exit_price, exit_reason = exit_result
+                if trade.entry_time >= current_time:
+                    # Position opened on this bar; evaluate exits from the next bar on.
+                    continue
+                mark_price, exit_price, exit_reason = self._check_exit(trade, current_time, config)
+                if mark_price is None:
+                    if trade_id in last_prices:
+                        unrealized += self._unrealized_pnl(trade, last_prices[trade_id])
+                    continue
+                last_prices[trade_id] = mark_price
+                if exit_reason:
                     self._close_trade(trade, exit_price, exit_reason, current_time, config)
                     trades.append(trade)
                     current_balance += trade.pnl
                     daily_pnl += trade.pnl
                     del open_positions[trade_id]
+                    last_prices.pop(trade_id, None)
+                else:
+                    unrealized += self._unrealized_pnl(trade, mark_price)
 
-            # Record equity
-            equity_curve.append((current_time, current_balance))
+            # Record equity (marked-to-market: realized balance + unrealized PnL)
+            equity_curve.append((current_time, current_balance + unrealized))
             current_time += timedelta(seconds=tf_seconds)
 
-        # Close any remaining positions at end
-        for trade in open_positions.values():
-            self._close_trade(trade, trade.entry_price, "END_OF_TEST", end_time, config)
+        # Close any remaining positions at their last observed simulated price
+        # (never at entry price, which would hide their true outcome), then
+        # record the final reconciled balance so the curve matches the metrics.
+        for trade in list(open_positions.values()):
+            final_price = last_prices.get(trade.trade_id, trade.entry_price)
+            self._close_trade(trade, final_price, "END_OF_TEST", end_time, config)
             trades.append(trade)
             current_balance += trade.pnl
+        equity_curve.append((end_time, current_balance))
 
         return trades, equity_curve
 
+    def _closed_candles(self, market: str, symbol: str, timeframe: str, current_ms: int, limit: int) -> list[dict]:
+        """Candles fully closed at or before the simulated clock.
+
+        A bar whose open_time is at or before t does not mean its close/high/low
+        were knowable at t; only closed bars may inform signals or exits.
+        """
+        tf_ms = self._tf_to_seconds(timeframe) * 1000
+        series = self.candles.get_series(market, symbol, timeframe, limit=limit)
+        return [
+            c for c in series
+            if int(c.get("close_time") or int(c["open_time"]) + tf_ms) <= current_ms
+        ]
+
+    def _unrealized_pnl(self, trade: BacktestTrade, price: float) -> float:
+        """Gross unrealized PnL for mark-to-market equity (costs booked at close)."""
+        if trade.side in ("LONG", "BUY"):
+            return (price - trade.entry_price) * trade.amount
+        return (trade.entry_price - price) * trade.amount
+
     def _generate_signal(self, symbol: str, market: str, current_time: datetime, config: BacktestConfig) -> Optional[dict]:
         """Generate trading signal using available data up to current_time only (no look-ahead)."""
-        # Build OHLC data up to current_time
+        current_ms = int(current_time.timestamp() * 1000)
+        # Build OHLC data from candles fully closed at or before the simulated clock
         ohlc_data = {}
         for tf in config.timeframes:
-            series = self.candles.get_series(market, symbol, tf, limit=200)
-            # Filter to only candles before current_time
-            historical = [c for c in series if c["open_time"] <= int(current_time.timestamp() * 1000)]
+            historical = self._closed_candles(market, symbol, tf, current_ms, limit=1000)
             if len(historical) >= 50:
                 ohlc_data[tf] = {
                     "open": np.array([c["open"] for c in historical]),
@@ -316,9 +393,12 @@ class HistoricalBacktester:
         if not ohlc_data:
             return None
 
-        # Get regime
-        trend = self.trend_analyzer.get_trend_summary(market, symbol)
-        regime = trend.get("regime", "UNKNOWN")
+        # Regime from the same look-ahead-free slice. The live TrendAnalyzer
+        # reads the newest cached candles with no as-of-time semantics, so it
+        # must never be consulted mid-simulation.
+        primary_tf = min(ohlc_data.keys(), key=self._tf_to_seconds)
+        bars = ohlc_data[primary_tf]
+        regime = RegimeDetector.detect(bars["close"], bars["high"], bars["low"])
 
         # Check regime filter
         if config.regime_filter and regime not in config.regime_filter:
@@ -337,7 +417,9 @@ class HistoricalBacktester:
                 if signal and signal.get("confidence", 0) >= config.min_confidence:
                     signal["strategy"] = strat_name
                     signal["regime"] = regime
-                    signal["timeframe"] = max(ohlc_data.keys(), key=lambda k: len(ohlc_data[k]["close"]))
+                    # Keep the strategy's own generating timeframe; only fall back
+                    # to the primary (finest) timeframe when it is absent.
+                    signal.setdefault("timeframe", primary_tf)
                     if signal["confidence"] > best_score:
                         best_score = signal["confidence"]
                         best_signal = signal
@@ -378,6 +460,14 @@ class HistoricalBacktester:
         amount = risk_amount / risk_per_unit
         leverage = min(config.max_leverage, signal.get("leverage", 1.0))
 
+        # Reserve funds: never size beyond the simulated balance, so equity
+        # cannot drift into unbounded negative territory.
+        required_margin = (amount * entry) / max(1.0, leverage)
+        if required_margin > balance:
+            if balance <= 0:
+                return None
+            amount *= balance / required_margin
+
         # Apply slippage and spread
         market = signal.get("market", "SPOT")
         side = signal.get("direction", "LONG")
@@ -416,28 +506,33 @@ class HistoricalBacktester:
 
         return trade
 
-    def _check_exit(self, trade: BacktestTrade, current_time: datetime, config: BacktestConfig) -> Optional[tuple[float, str]]:
-        """Check if position should be closed using historical candles up to current_time only."""
+    def _check_exit(self, trade: BacktestTrade, current_time: datetime, config: BacktestConfig) -> tuple[Optional[float], Optional[float], Optional[str]]:
+        """Evaluate one bar, returning (mark_price, exit_price, exit_reason).
+
+        Uses only candles closed at or before the simulated clock and checks
+        intrabar high/low touches with a stop-first (conservative) rule, so
+        stops and targets fill when the market could actually have reached them.
+        """
         current_ms = int(current_time.timestamp() * 1000)
         tf = "1m" if "1m" in config.timeframes else min(config.timeframes, key=lambda item: self._tf_to_seconds(item))
-        series = self.candles.get_series(trade.market, trade.symbol, tf, limit=1000)
-        historical = [c for c in series if int(c["open_time"]) <= current_ms]
+        historical = self._closed_candles(trade.market, trade.symbol, tf, current_ms, limit=1000)
         if not historical:
-            return None
+            return None, None, None
 
-        current_price = historical[-1]["close"]
+        candle = historical[-1]
+        current_price = candle["close"]
 
-        # Check stop loss
+        # Check stop loss / take profit against intrabar extremes, stop first
         if trade.side in ("LONG", "BUY"):
-            if current_price <= trade.stop_loss:
-                return current_price, "STOP_LOSS"
-            if current_price >= trade.take_profit:
-                return current_price, "TAKE_PROFIT"
+            if candle["low"] <= trade.stop_loss:
+                return current_price, trade.stop_loss, "STOP_LOSS"
+            if candle["high"] >= trade.take_profit:
+                return current_price, trade.take_profit, "TAKE_PROFIT"
         else:  # SHORT
-            if current_price >= trade.stop_loss:
-                return current_price, "STOP_LOSS"
-            if current_price <= trade.take_profit:
-                return current_price, "TAKE_PROFIT"
+            if candle["high"] >= trade.stop_loss:
+                return current_price, trade.stop_loss, "STOP_LOSS"
+            if candle["low"] <= trade.take_profit:
+                return current_price, trade.take_profit, "TAKE_PROFIT"
 
         # Check liquidation for futures
         if trade.market == "FUTURES":
@@ -448,9 +543,9 @@ class HistoricalBacktester:
                 "leverage": trade.leverage
             }
             if self.liquidation.check_liquidation(pos_dict, current_price):
-                return current_price, "LIQUIDATION"
+                return current_price, current_price, "LIQUIDATION"
 
-        return None
+        return current_price, None, None
 
     def _close_trade(self, trade: BacktestTrade, exit_price: float, reason: str, exit_time: datetime, config: BacktestConfig) -> None:
         """Close trade and calculate P&L with all costs."""
@@ -496,8 +591,8 @@ class HistoricalBacktester:
         trade.pnl = gross_pnl - total_costs
         trade.pnl_pct = (trade.pnl / (trade.entry_price * trade.amount)) * 100 if trade.entry_price > 0 else 0
 
-    def _run_out_of_sample(self, config: BacktestConfig) -> dict[str, Any]:
-        """Run out-of-sample test on holdout period."""
+    def _run_out_of_sample(self, config: BacktestConfig, symbols: list[str]) -> dict[str, Any]:
+        """Run out-of-sample test on holdout period only."""
         if not config.holdout_start:
             return {}
 
@@ -510,7 +605,7 @@ class HistoricalBacktester:
             max_daily_loss_pct=config.max_daily_loss_pct,
             max_leverage=config.max_leverage,
             timeframes=config.timeframes,
-            symbols=config.symbols,
+            symbols=symbols,
             markets=config.markets,
             strategies=config.strategies,
             min_confidence=config.min_confidence,
@@ -518,7 +613,7 @@ class HistoricalBacktester:
         )
 
         # Run on holdout data only
-        trades, equity = self._simulate_backtest(oos_config)
+        trades, equity = self._simulate_backtest(oos_config, symbols)
         metrics = self._calculate_metrics(trades, equity, config.initial_balance)
 
         return {
@@ -557,7 +652,9 @@ class HistoricalBacktester:
                 )
                 setattr(test_config, param_name, value)
 
-                trades, equity = self._simulate_backtest(test_config)
+                trades, equity = self._simulate_backtest(
+                    test_config, list(test_config.symbols) or self._get_eligible_symbols(test_config)
+                )
                 metrics = self._calculate_metrics(trades, equity, base_config.initial_balance)
 
                 param_results.append({
@@ -605,7 +702,7 @@ class HistoricalBacktester:
         win_rate = len(wins) / len(closed_trades) if closed_trades else 0
         avg_win = np.mean([t.pnl for t in wins]) if wins else 0
         avg_loss = np.mean([t.pnl for t in losses]) if losses else 0
-        profit_factor = abs(sum(t.pnl for t in wins) / sum(t.pnl for t in losses)) if losses else float('inf')
+        profit_factor = abs(sum(t.pnl for t in wins) / sum(t.pnl for t in losses)) if losses else (None if wins else 0.0)
 
         max_dd, max_dd_pct = self._calculate_drawdown(equity_curve, initial_balance)
         daily_returns = self._calculate_daily_returns(equity_curve)
@@ -721,7 +818,8 @@ class HistoricalBacktester:
         mean = np.mean(daily_returns)
         downside = [r for r in daily_returns if r < 0]
         if not downside:
-            return float('inf')
+            # Undefined rather than float('inf'): keeps every metric JSON-safe.
+            return None
         downside_std = np.std(downside)
         if downside_std == 0:
             return 0.0

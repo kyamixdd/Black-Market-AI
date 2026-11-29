@@ -1,0 +1,6 @@
+- Each strategy subclasses `BaseStrategy`, passes a string name to `super().__init__`, and implements `analyze(symbol, market, ohlc_data)` returning `dict | None`.
+- Strategies read tunable parameters through `self._p("key", default)` rather than direct attribute access, so the evolution engine can override them via `strategy.params`.
+- Signal construction goes through `self._make_signal(...)` instead of building dicts inline, ensuring every signal carries `signal_id`, `confidence`, and `created_at`.
+- Direction naming adapts per market: `SHORT` is used when `market == "FUTURES"`, otherwise `SELL` is emitted.
+- Stop-loss and take-profit levels are derived from ATR multiples (e.g. `atr * 2.0`, `atr * 3.0`) after checking `atr <= 0` and returning `None` when invalid.
+- Each strategy validates its required timeframe exists in `ohlc_data` and that the close array meets a minimum length before computing indicators.

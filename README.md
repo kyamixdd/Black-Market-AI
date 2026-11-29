@@ -4,11 +4,11 @@ Local-first cryptocurrency market analysis, strategy research and paper-trading 
 
 BlackMarket AI combines public Binance market data, technical analysis, strategy evaluation, simulated execution, risk controls and local learning tools. The supported desktop product runs a Tauri shell with a supervised Python backend. Trading is simulated; the application does not submit real exchange orders.
 
-## Current audit state — 25 November 2026
+## Current audit state — 30 November 2026
 
 - Product version: `1.0.0`.
 - Product classification: Windows desktop beta candidate; desktop is the only supported production target.
-- The current branch is `Black-Market-AI-Beta-1.0.1` at local commit `466dbc7`; the working tree contains uncommitted changes. The current-source Windows NSIS installer was built locally, but no remote CI result or clean-machine installer acceptance was verified.
+- The current branch is `Black-Market-AI-Beta-1.0.1` at local commit `466dbc7`; the working tree contains uncommitted changes covering the full audit remediation and the autonomous continuous-operation iteration. The current-source Windows NSIS installer was rebuilt on 27–28 November, but no remote CI result or clean-machine installer acceptance was verified.
 - The local source test/build and installer hash/signature evidence are recorded in [Project Status](docs/PROJECT_STATUS.md). They do not verify production Binance streams, clean-machine installer behavior, financial performance, or security certification.
 - A non-placeholder Telegram token was present in `.env.example` during this audit and has been removed. Treat it as compromised and rotate/revoke it before release. See [SECURITY.md](SECURITY.md).
 - Public release remains blocked by the open items in [Release Readiness](docs/RELEASE_READINESS.md), including accurate risk-assessment metrics, clean source provenance, and release-artifact verification.
@@ -22,8 +22,8 @@ BlackMarket AI combines public Binance market data, technical analysis, strategy
 - Strategy Lab backtesting and comparison with persisted reports.
 - Paper Spot and Futures accounts with simulated fees, spread, slippage, funding, leverage, liquidation and order lifecycle controls.
 - Risk limits and runtime risk settings.
-- Local learning, prediction outcomes, model registry, calibration and promotion gates.
-- Market regime analysis, evidence-linked research, strategy evolution and drift monitoring.
+- Continuous local learning: always-on training, validation-gated automatic promotion, prediction outcomes, model registry, calibration, outcome labeling and automatic retrain.
+- Market regime analysis, evidence-linked research, drift monitoring, and an always-on strategy-evolution loop (backtest gate → out-of-sample shadow test → automatic promote/reject → automatic rollback on regression).
 - Trade review, saved workspaces, shareable analysis and community strategy library.
 - SQLite persistence, integrity checks, backup/restore and model artifacts.
 - Optional Telegram notifications and a deterministic market-intelligence assistant.

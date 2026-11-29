@@ -68,15 +68,38 @@ class LiquidationEngine:
         else:
             pnl_pct = (entry_price - price) / entry_price
 
-        # Margin ratio = (1 + pnl_pct) * leverage
-        # If this drops below MMR, liquidation triggers
+        # Simplified health metric used for display and relative ranking:
+        # (1 + pnl_pct) * leverage. A long liquidates when this drops to
+        # roughly (leverage - 1 + MMR * leverage), i.e. it is NOT comparable
+        # against MMR directly; use is_at_risk() for the proximity alert.
         return (1 + pnl_pct) * leverage
 
     def is_at_risk(self, position: dict, mark_price: float, threshold: float = 1.2) -> bool:
-        """Check if position is close to liquidation (margin ratio < threshold * MMR)."""
+        """Check if position is close to liquidation.
+
+        At risk means the mark price sits within ``threshold`` of the
+        liquidation price (e.g. 1.2 = a long within 20% above its
+        liquidation price, a short within 20% below its own). Comparing
+        the (1+pnl)*leverage ratio against MMR could never fire for valid
+        data, leaving margin alerts dead.
+        """
+        if position.get("market") != "FUTURES":
+            return False
         try:
-            ratio = float(self.get_margin_ratio(position, mark_price))
-            limit = float(threshold) * self.DEFAULT_MMR
+            price = float(mark_price)
         except (TypeError, ValueError, OverflowError):
             return False
-        return math.isfinite(ratio) and math.isfinite(limit) and ratio < limit
+        if not math.isfinite(price) or price <= 0:
+            return False
+        liq_price = self.calculate_liquidation_price(position)
+        if liq_price <= 0 or not math.isfinite(liq_price):
+            return False
+        try:
+            buffer = float(threshold)
+        except (TypeError, ValueError, OverflowError):
+            return False
+        if not math.isfinite(buffer) or buffer < 1.0:
+            return False
+        if str(position.get("side", "")).upper() in ("LONG", "BUY"):
+            return price <= liq_price * buffer
+        return price >= liq_price / buffer

@@ -23,12 +23,17 @@ class MomentumStrategy(BaseStrategy):
         closes = data["close"]
         if len(closes) < 30:
             return None
-        rsi = MomentumAnalyzer.rsi(closes, 14)
-        macd = MomentumAnalyzer.macd(closes)
+        rsi = MomentumAnalyzer.rsi(closes, int(self._p("rsi_period", 14)))
+        macd = MomentumAnalyzer.macd(
+            closes,
+            fast=int(self._p("macd_fast", 12)),
+            slow=int(self._p("macd_slow", 26)),
+            signal=int(self._p("macd_signal", 9)),
+        )
         # Bullish momentum
         if rsi > 55 and macd["hist"] > 0 and macd["macd"] > macd["signal"]:
             entry = float(closes[-1])
-            atr = VolatilityAnalyzer.atr(data["high"], data["low"], closes, 14)
+            atr = VolatilityAnalyzer.atr(data["high"], data["low"], closes, int(self._p("atr_period", 14)))
             if atr <= 0:
                 return None
             sl = entry - (atr * 2.0)
@@ -38,7 +43,7 @@ class MomentumStrategy(BaseStrategy):
         # Bearish momentum
         if rsi < 45 and macd["hist"] < 0 and macd["macd"] < macd["signal"]:
             entry = float(closes[-1])
-            atr = VolatilityAnalyzer.atr(data["high"], data["low"], closes, 14)
+            atr = VolatilityAnalyzer.atr(data["high"], data["low"], closes, int(self._p("atr_period", 14)))
             if atr <= 0:
                 return None
             sl = entry + (atr * 2.0)

@@ -1,0 +1,5 @@
+- Every server route declares `export const runtime = 'nodejs'` and `export const dynamic = 'force-dynamic'` to force Node execution and disable static rendering.
+- All outbound calls to the backend are wrapped with per-client rate limiting via `rateLimited('proxy:' + clientKey, ...)` before any network I/O occurs.
+- Request bodies are consumed through `readLimitedBody` (or inline streaming with a byte cap) rather than reading directly, enforcing a 1 MiB limit consistently across proxy handlers.
+- Backend responses are re-streamed with `Cache-Control: no-store` and status codes ≥500 are collapsed into a uniform 502 JSON error, hiding upstream internals from clients.
+- HMAC-signed browser identities are created/verified through `createCommunityOwnerToken` / `verifyCommunityOwnerToken` and stored in the `bm_community_owner` cookie with `httpOnly`, `secure` (production-only), and `sameSite: 'strict'`.

@@ -91,7 +91,8 @@ def classify_market_regime(
         regime = "MIXED"
         evidence.append("Trend alignment does not meet the defined uptrend, downtrend, or range-bound rules.")
 
-    # No calibrated confidence model is available; avoid publishing a pseudo-probability.\n    if volume_ratio is not None:
+    # No calibrated confidence model is available; avoid publishing a pseudo-probability.
+    if volume_ratio is not None:
         evidence.append(f"Latest volume is {volume_ratio:.2f}x the 20-candle average.")
     return {
         **base, "regime": regime, "status": "READY",

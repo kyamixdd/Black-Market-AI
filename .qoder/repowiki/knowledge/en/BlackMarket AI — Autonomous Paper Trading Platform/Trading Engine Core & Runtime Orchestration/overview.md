@@ -1,0 +1,1 @@
+Core runtime that wires exchange, market-data, intelligence, paper-trading, risk, learning and notification subsystems together via an event bus with persistence, health monitoring, scheduling, disaster recovery and runtime settings.

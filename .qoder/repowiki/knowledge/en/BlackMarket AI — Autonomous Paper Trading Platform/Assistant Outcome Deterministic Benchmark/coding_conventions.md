@@ -1,0 +1,3 @@
+- Each evaluation dimension iterates over its case list, records a per-case dict with `id` and `pass`, and aggregates counts through the local `_ratio(correct, total)` helper returning a 4-decimal float.
+- External dependencies are replaced by small internal classes (`MemoryRepository`, `BenchmarkBridge`) rather than real services, keeping every benchmark run deterministic and free of network or paid-model calls.
+- Reports are versioned JSON artifacts written to `reports/<version>.json` with a `report_version` field matching the dataset schema version, and baselines are committed immutably alongside the dataset.

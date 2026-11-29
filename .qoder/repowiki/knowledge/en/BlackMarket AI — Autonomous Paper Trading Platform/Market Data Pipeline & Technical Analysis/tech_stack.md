@@ -1,0 +1,1 @@
+NumPy for vectorized indicator math; asyncio + `asyncio.Semaphore` for bounded concurrent candle refreshes; `threading.RLock` protects `MarketCache` against concurrent REST/websocket writers.

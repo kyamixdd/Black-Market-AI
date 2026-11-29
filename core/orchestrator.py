@@ -9,10 +9,11 @@ import time
 import uuid
 import numpy as np
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Optional
 
 from config import (
     AUTO_MODEL_TRAINING,
+    AUTO_STRATEGY_EVOLUTION_ENABLED,
     PAPER_TRADING_ENABLED,
     AUTO_PAPER_TRADING_ENABLED,
     SPOT_ENABLED,
@@ -39,6 +40,7 @@ from learning.predictor import Predictor
 from learning.performance_analyzer import PerformanceAnalyzer
 from learning.outcome_labeler import OutcomeLabeler
 from learning.live_service import LiveLearningService
+from learning.evolution_service import StrategyEvolutionService
 from market.candle_manager import CandleManager
 from market.data_integrity import DataIntegrityGuardian
 from market.market_cache import MarketCache
@@ -98,6 +100,8 @@ class Orchestrator:
         self.performance_analyzer = PerformanceAnalyzer(self.repo)
         self.drift_monitor: DriftMonitor = DriftMonitor(self.repo, risk_engine=self.adaptive_risk)
         self._last_drift_check_at: float = 0.0
+        # Continuous strategy evolution loop (backtest -> shadow -> promote/rollback)
+        self.strategy_evolution = StrategyEvolutionService(self)
         self.health_monitor: HealthMonitor = HealthMonitor()
         self._runtime_settings = {}
         self._autonomous_enabled = AUTO_PAPER_TRADING_ENABLED
@@ -917,7 +921,52 @@ class Orchestrator:
                 except OSError:
                     pass
             regime = self._current_regime if self._current_regime != "UNKNOWN" else None
+            # Feed the intelligence dimensions DriftMonitor was built for.
+            # Previously only regime + system resources were supplied, so
+            # accuracy / calibration / strategy-drift alerts could never fire.
+            current_accuracy: Optional[float] = None
+            current_calibration: Optional[float] = None
+            try:
+                preds = self.repo.get_predictions_history(limit=500)
+                labeled = [p for p in preds if p.is_correct is not None]
+                if len(labeled) >= 50:
+                    current_accuracy = sum(1 for p in labeled if p.is_correct) / len(labeled)
+                    # Brier score on the same labeled window (lower is better).
+                    current_calibration = sum(
+                        ((p.confidence - 1.0) if p.is_correct else p.confidence) ** 2
+                        for p in labeled
+                    ) / len(labeled)
+            except Exception:
+                logger.debug("Could not compute recent accuracy/calibration for drift monitor", exc_info=True)
+            strategy_metrics: Optional[dict] = None
+            try:
+                recent_trades = list(self.simulator.closed_trades)[-200:]
+                by_strategy: dict[str, list] = {}
+                for t in recent_trades:
+                    strat = str(t.get("strategy") or "unknown")
+                    by_strategy.setdefault(strat, []).append(float(t.get("pnl", 0.0)))
+                min_trades = self.drift_monitor.thresholds.min_trades_for_strategy
+                strategy_metrics = {}
+                for strat, pnls in by_strategy.items():
+                    if len(pnls) < min_trades:
+                        continue
+                    mean = sum(pnls) / len(pnls)
+                    var = sum((p - mean) ** 2 for p in pnls) / max(len(pnls) - 1, 1)
+                    std = var ** 0.5
+                    # Per-trade Sharpe proxy; drift is measured against the
+                    # monitor's own rolling baseline of the same metric.
+                    strategy_metrics[strat] = {
+                        "sharpe": (mean / std) if std > 1e-9 else 0.0,
+                        "trades": len(pnls),
+                    }
+                if not strategy_metrics:
+                    strategy_metrics = None
+            except Exception:
+                logger.debug("Could not compute strategy metrics for drift monitor", exc_info=True)
             self.drift_monitor.check_all(
+                current_accuracy=current_accuracy,
+                current_calibration=current_calibration,
+                strategy_metrics=strategy_metrics,
                 current_regime=regime,
                 system_cpu_pct=cpu_pct,
                 system_memory_pct=memory_pct,
@@ -1038,13 +1087,21 @@ class Orchestrator:
         if command == "/help":
             return "Commands: /status /pause /resume /positions /balance /performance /learning /help. All execution is PAPER ONLY."
         if command == "/pause":
-            self.apply_runtime_settings({"autonomous_enabled": False})
+            try:
+                self.apply_runtime_settings({"autonomous_enabled": False})
+            except (ValueError, RuntimeError) as exc:
+                logger.exception("Telegram /pause failed to apply runtime settings")
+                return f"Pause failed: {exc}"
             return "Autonomous entries paused. Open positions continue to be monitored and may exit at risk limits."
         if command == "/resume":
             status = self.get_autonomous_status()
             if not status.get("entry_ready"):
                 return "Resume blocked: " + ", ".join(status.get("readiness_reasons", ["engine_not_ready"]))
-            self.apply_runtime_settings({"autonomous_enabled": True})
+            try:
+                self.apply_runtime_settings({"autonomous_enabled": True})
+            except (ValueError, RuntimeError) as exc:
+                logger.exception("Telegram /resume failed to apply runtime settings")
+                return f"Resume failed: {exc}"
             return "Autonomous paper entries resumed after readiness checks. Real trading is disabled."
         if command == "/status":
             status = self.get_autonomous_status()
@@ -1082,6 +1139,16 @@ class Orchestrator:
                 f"Bootstrap samples: {self.learning_service.training_samples}\n"
                 f"Online updates: {self.learning_service.river_updates}\n"
                 f"Last validation: {(summary or {}).get('status', 'not available')}"
+            )
+        if command == "/evolution":
+            evo = self.strategy_evolution.status_summary()
+            return (
+                f"Evolution state: {evo['state']}\n"
+                f"Last cycle: {evo['last_cycle_status']}\n"
+                f"Current experiment: {evo['current_experiment_id'] or 'none'}\n"
+                f"Live parameters: {evo['live_parameters'] or 'shipped defaults'}\n"
+                f"Generated: {evo['generated']} | Promoted: {evo['promoted']} | "
+                f"Rejected: {evo['rejected']} | Rolled back: {evo['rolled_back']}"
             )
         return "Unknown command. Send /help for available commands."
 
@@ -1159,6 +1226,18 @@ class Orchestrator:
                 component="orchestrator", operation="schedule_learning_service",
                 outcome="SKIPPED", recommendation="Enable AUTO_MODEL_TRAINING only when model training is intended.",
             )
+        if AUTO_STRATEGY_EVOLUTION_ENABLED:
+            self._tasks.append(asyncio.create_task(
+                self.strategy_evolution.run(), name="blackmarket-strategy-evolution"
+            ))
+        else:
+            self.strategy_evolution.state = "disabled"
+            self.strategy_evolution.last_cycle_status = "AUTO_STRATEGY_EVOLUTION_ENABLED is disabled"
+            log_event(
+                logger, logging.INFO, "evolution_service_disabled",
+                component="orchestrator", operation="schedule_evolution_service",
+                outcome="SKIPPED", recommendation="Enable AUTO_STRATEGY_EVOLUTION_ENABLED to run continuous strategy evolution.",
+            )
         async def telegram_loop():
             while self._running:
                 client = self.telegram
@@ -1173,7 +1252,7 @@ class Orchestrator:
             component="orchestrator", operation="run",
             outcome="SUCCESS", handler_count=len(self._tasks) + len(self.scanner._tasks),
             duration_ms=round((time.perf_counter() - started) * 1000, 2),
-            details=f"scanner=active; learning={self.learning_service.state}; paper_only=true",
+            details=f"scanner=active; learning={self.learning_service.state}; evolution={self.strategy_evolution.state}; paper_only=true",
         )
         # Main loop - keep running until stopped
         while self._running:

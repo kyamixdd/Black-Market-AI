@@ -1,0 +1,1 @@
+Runtime settings are loaded from and written to `core/runtime_settings_store.py`'s `SETTINGS_PATH` and validated against `src_tauri.backend.api.routes.schemas.SettingsRequest`; enabling Telegram requires both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in the private environment before `apply_runtime_settings` will activate it.

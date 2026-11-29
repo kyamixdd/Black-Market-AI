@@ -35,7 +35,7 @@ class BreakoutStrategy(BaseStrategy):
         volume_expanded = VolumeAnalyzer.volume_expansion(volumes, 20, 1.3)
         # Bullish breakout
         if latest > res and volume_expanded:
-            atr = VolatilityAnalyzer.atr(highs, lows, closes, 14)
+            atr = VolatilityAnalyzer.atr(highs, lows, closes, int(self._p("atr_period", 14)))
             if atr <= 0:
                 return None
             sl = res - atr
@@ -44,7 +44,7 @@ class BreakoutStrategy(BaseStrategy):
                                      ["Resistance breakout", "Volume expansion confirmed"])
         # Bearish breakout
         if latest < sup and volume_expanded:
-            atr = VolatilityAnalyzer.atr(highs, lows, closes, 14)
+            atr = VolatilityAnalyzer.atr(highs, lows, closes, int(self._p("atr_period", 14)))
             if atr <= 0:
                 return None
             sl = sup + atr

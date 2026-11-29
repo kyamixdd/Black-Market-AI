@@ -1181,6 +1181,7 @@ class DisasterRecoveryOrchestrator:
         self._telegram_retry_task: Optional[asyncio.Task] = None
         self._running = False
         self._persist_state = persist_state
+        self._reconnect_callback = reconnect_callback
         self._register_shutdown_handlers()
 
     def _register_shutdown_handlers(self) -> None:
@@ -1267,23 +1268,23 @@ class DisasterRecoveryOrchestrator:
             await asyncio.sleep(self.backup_manager.config.backup_interval_hours * 3600)
             if self._running:
                 try:
-                    self.backup_manager.create_backup("auto")
+                    await asyncio.to_thread(self.backup_manager.create_backup, "auto")
                 except Exception as e:
                     logger.error(f"Auto backup failed: {e}")
 
     def _on_stall(self) -> None:
         """Trigger best-effort recovery when the watchdog detects a stall."""
         logger.critical("System stall detected; initiating recovery callback")
-        if self.persist_state is not None:
+        if self._persist_state is not None:
             try:
                 loop = asyncio.get_running_loop()
-                loop.create_task(self.persist_state())
+                loop.create_task(self._persist_state())
             except RuntimeError:
                 pass
-        if self.reconnect_callback is not None:
+        if self._reconnect_callback is not None:
             try:
                 loop = asyncio.get_running_loop()
-                loop.create_task(self.reconnect_callback())
+                loop.create_task(self._reconnect_callback())
             except RuntimeError:
                 pass
 

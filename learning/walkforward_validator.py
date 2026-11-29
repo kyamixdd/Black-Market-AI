@@ -142,6 +142,7 @@ class WalkForwardValidator:
 
             # Predict
             y_pred = model.predict(X_test)
+            probabilities = None
             if hasattr(model, "predict_proba"):
                 try:
                     raw_probabilities = np.asarray(model.predict_proba(X_test), dtype=float)
@@ -153,15 +154,29 @@ class WalkForwardValidator:
                             probabilities[:, class_id] = raw_probabilities[:, class_index]
                     row_sums = probabilities.sum(axis=1, keepdims=True)
                     probabilities = np.divide(probabilities, row_sums, out=np.zeros_like(probabilities), where=row_sums > 0)
-                except Exception:
-                    probabilities = np.eye(3, dtype=float)[np.clip(np.asarray(y_pred, dtype=int), 0, 2)]
+                except Exception as exc:
+                    # Never fabricate one-hot "probabilities" here: that would
+                    # invent perfect-confidence calibration evidence and poison
+                    # the promotion gate. Record the fold without probabilities.
+                    logger.warning(
+                        "Fold %d: probability extraction failed (%s); "
+                        "calibration evidence unavailable", fold, exc,
+                    )
+                    probabilities = None
             else:
-                probabilities = np.eye(3, dtype=float)[np.clip(np.asarray(y_pred, dtype=int), 0, 2)]
-            for row_index, truth, prediction, probability in zip(test_idx, y_test, y_pred, probabilities):
-                out_of_fold.append({
+                logger.warning(
+                    "Fold %d: model exposes no predict_proba; "
+                    "calibration evidence unavailable", fold,
+                )
+            for row_index, truth, prediction in zip(test_idx, y_test, y_pred):
+                record = {
                     "index": int(row_index), "y_true": int(truth), "y_pred": int(prediction),
-                    "probabilities": probability.tolist(),
-                })
+                }
+                if probabilities is not None:
+                    record["probabilities"] = probabilities[
+                        int(np.searchsorted(test_idx, row_index))
+                    ].tolist()
+                out_of_fold.append(record)
 
             # Calculate metrics
             fold_result = {
@@ -192,10 +207,15 @@ class WalkForwardValidator:
                         )),
                     )
                 },
-                "calibration_score": float(1.0 - np.square(
-                    probabilities - np.eye(3, dtype=float)[np.asarray(y_test, dtype=int)]
-                ).sum(axis=1).mean() / 2.0),
             }
+            if probabilities is not None:
+                fold_result["calibration_score"] = float(1.0 - np.square(
+                    probabilities - np.eye(3, dtype=float)[np.asarray(y_test, dtype=int)]
+                ).sum(axis=1).mean() / 2.0)
+                fold_result["calibration_available"] = True
+            else:
+                fold_result["calibration_score"] = None
+                fold_result["calibration_available"] = False
             if time_values is not None:
                 fold_result.update({
                     "train_start_time": time_values[train_idx[0]].item() if hasattr(time_values[train_idx[0]], "item") else time_values[train_idx[0]],

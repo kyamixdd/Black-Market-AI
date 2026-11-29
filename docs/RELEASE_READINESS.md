@@ -2,7 +2,7 @@
 
 ## Snapshot
 
-- Review date: 2026-11-25
+- Review date: 2026-11-30 (verification figures re-run on the current working tree; installer/artifact evidence from 2026-11-27/28)
 - Workspace: local source tree on branch `Black-Market-AI-Beta-1.0.1`; baseline commit `466dbc7` with uncommitted changes.
 - Source identity: baseline commit recorded; this working-tree state is not committed or release-verified.
 - Product version: `1.0.0`
@@ -15,11 +15,11 @@ The desktop frontend and local Python tests/builds passed in this workspace. The
 
 ## Local verification
 
-- Python regression suite: 670 passed, 3 live tests deselected on Python 3.13; Python 3.12 was not run locally.
-- Desktop frontend: production build passed; 17 service tests passed; lint completed without reported issues.
-- Tauri supervisor: 5 Rust tests passed, including log-tail bounds and sensitive-entry redaction.
+- Python regression suite: 723 passed, 3 live tests deselected on Python 3.13; Python 3.12 was not run locally. The backend also boots cleanly with the always-on learning and strategy-evolution services started behind fail-closed gates.
+- Desktop frontend: production build passed; 17 service tests passed; lint reports 0 warnings/errors.
+- Tauri supervisor: 6 Rust tests passed, including log-tail bounds and sensitive-entry redaction.
 - Packaged backend: PyInstaller `--check-imports` passed with SciPy `array_api_compat` submodules and XGBoost binaries/data collected. The executable became ready with SQLite and WebSocket on a temporary port, then shut down gracefully using a temporary data directory and `PATH` restricted to Windows system locations.
-- Current-source Windows installer: 110,937,164 bytes; SHA-256 `c29e932e2efe8bfa793f2c5a4c0eb1a959cfdd7acb87232d97f8791c826f8d89`; manifest checksum matches; Authenticode status `NotSigned`; source identity `local-uncommitted`.
+- Current-source Windows installer: 110,870,138 bytes (2026-11-27 manifest); SHA-256 `559f9cde6a2299ad2cfd8e96dd9e69e2cbdf1bd4aa82c617b5d279ffaaa1f6b5`; manifest checksum matches the built artifact; Authenticode status `NotSigned`; source identity `local-uncommitted`.
 - Responsive browser smoke passed at eight widths, checking overflow, primary navigation, chart-settings interaction, and page errors; this does not replace full desktop UI acceptance.
 - Python `pip-audit -r src_tauri/backend/requirements.txt` reported no known vulnerabilities; `pip check` reported no broken requirements.
 - A Python wheel built and installed into an isolated target; backend package imports passed from a clean working directory on Python 3.13. Python 3.12 CI verification remains pending.

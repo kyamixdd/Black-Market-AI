@@ -114,3 +114,12 @@ The working tree contains pre-existing changes and was not committed or pushed. 
 - Built a current-source 1.0.0 x64 NSIS artifact: **63,416,271 bytes**, SHA-256 `058d20af3191d98a8b8edecdce2e9cf272a51e76cc119924ede1fa99ed1f7db1`. `release-output/` contains the matching checksum and provenance manifest, which correctly records `local-uncommitted` and `NotSigned`.
 - No valid signing certificate/private-key pair or `signtool.exe` was available in the standard local environment. A prior installation and shared app-data directory exist, so clean install/uninstall acceptance was not run. The new artifact is built, not release-accepted or signed.
 - No live exchange, performance-before/after, visual/keyboard Tauri, backup-restore, or current-head CI acceptance was performed. Existing broader dashboard polling intervals were not changed without runtime evidence.
+
+## Closure Update — 30 November 2026
+
+The findings above are retained as the dated audit evidence snapshot. Since then:
+
+- Audit remediation landed: experiment parameters are genuinely applied during strategy backtests, promoted parameters reach live trading strategies, promotion no longer writes inert configuration keys, and the drift monitor is fed with real accuracy/calibration/per-strategy evidence.
+- An autonomous continuous-operation iteration added `learning/evolution_service.py`: an always-on strategy-parameter evolution loop (backtest acceptance gate → rolling out-of-sample shadow test → automatic promote to live strategies or reject → accuracy observation with automatic rollback). Assistant-config evolution remains human-approved.
+- Current verification supersedes the figures above: Python backend suite **723 passed, 3 live deselected**; desktop services **17 passed**; Rust supervisor **6 passed**; desktop lint reports 0 warnings/errors; the backend boots cleanly with both learning and evolution services started. Latest evidence is maintained in `PROJECT_STATUS.md`.
+- The current-source 1.0.0 x64 NSIS artifact was rebuilt on 27–28 November: **110,870,138 bytes**, SHA-256 `559f9cde6a2299ad2cfd8e96dd9e69e2cbdf1bd4aa82c617b5d279ffaaa1f6b5`, `NotSigned`, source `local-uncommitted`. All release blockers listed in this report (token revocation confirmation, clean source commit, clean-machine acceptance, tracked local data removal) remain open.

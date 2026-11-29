@@ -34,3 +34,7 @@ Proposal and version history is stored in the local private data directory as `c
 ## Scope
 
 This stage does not run proposals automatically or edit application source code. The user reviews benchmark evidence and explicitly approves or rejects configuration changes.
+
+## Relationship to strategy-parameter evolution (November 2026)
+
+Since the autonomous continuous-operation iteration, a separate capability evolves *strategy parameters* automatically: `learning/evolution_service.py` runs an always-on loop (generate within `EVOLUTION_SPACE` only → backtest acceptance gate → rolling out-of-sample shadow test → automatic promotion to live intelligence strategies or rejection → post-promotion accuracy observation with automatic rollback). That loop is gated by `AUTO_STRATEGY_EVOLUTION_ENABLED` (on by default) and reported via the Telegram `/evolution` command. It never touches assistant intelligence configuration. The assistant-config evolution described in this document remains deliberately human-approved: `explicit_approval` on the authenticated API is still required for every approve/rollback, and no automatic loop consumes it.

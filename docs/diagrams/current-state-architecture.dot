@@ -1,0 +1,125 @@
+digraph BlackMarketCurrentState {
+  graph [
+    label="BlackMarket AI 1.0.0 — current-state architecture\nAudit baseline 4281df1, 2026-11-28 | solid=confirmed code/config, dashed=unverified runtime/release",
+    labelloc=t,
+    rankdir=TB,
+    bgcolor="white",
+    fontname="Segoe UI",
+    fontsize=18,
+    nodesep=0.35,
+    ranksep=0.55,
+    compound=true
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=10, color="#475569", fillcolor="#f8fafc", margin="0.12,0.08"];
+  edge [fontname="Segoe UI", fontsize=9, color="#64748b", arrowsize=0.7];
+
+  subgraph cluster_actor {
+    label="User and local clients";
+    color="#cbd5e1";
+    user [shape=ellipse, fillcolor="#e0f2fe", label="Local user"];
+    webview [label="Tauri WebView\nReact 19 + TypeScript + Vite\n[code] blackmarket-desktop/src"];
+    terminal [label="Textual terminal dashboard\n[code] terminal/dashboard.py"];
+    legacyweb [label="Legacy Next.js wrapper\n[deprecated] blackmarket-web"];
+    user -> webview [label="uses"];
+    user -> terminal [label="optional CLI"];
+    legacyweb -> webview [style=dashed, label="imports shared App\n(dev/reference only)"];
+  }
+
+  subgraph cluster_desktop {
+    label="Windows desktop process boundary";
+    color="#93c5fd";
+    tauri [fillcolor="#dbeafe", label="Tauri 2 / Rust shell\n[code] src-tauri/src"];
+    supervisor [fillcolor="#dbeafe", label="Backend supervisor\nstartup health + shutdown\n[defect: no post-ready restart]"];
+    backend [fillcolor="#ede9fe", label="Bundled Python backend\nPyInstaller process\n[code] build_windows_installer.ps1"];
+    api [fillcolor="#ede9fe", label="FastAPI application\nloopback HTTP + WS + SSE\nbearer token\n[code] src_tauri/backend/main.py"];
+    bridge [fillcolor="#ede9fe", label="Orchestrator bridge\n[code] orchestrator_bridge.py"];
+    tauri -> supervisor [label="owns"];
+    supervisor -> backend [label="spawns / stops"];
+    webview -> api [label="HTTP/WS\n127.0.0.1:8765", color="#2563eb"];
+    api -> bridge [label="calls"];
+  }
+
+  subgraph cluster_engine {
+    label="Python orchestration and domain engine";
+    color="#a7f3d0";
+    orchestrator [fillcolor="#d1fae5", label="Orchestrator\n[code] core/orchestrator.py"];
+    eventbus [fillcolor="#d1fae5", label="In-process EventBus\n[defect: overflow drops]\n[code] core/event_bus.py"];
+    scanner [label="Market scanner\nREST polling + ranked batches\n[code] market/scanner.py"];
+    wsmanager [label="WebSocket manager\nSpot ticker / Futures bookTicker\n[code] exchange/websocket_manager.py"];
+    discovery [label="Symbol discovery + registry\n[defect: Unicode validator mismatch]\n[code] exchange/market_discovery.py"];
+    candles [label="Candle manager + integrity guardian\n[code] market/candle_manager.py\n[code] market/data_integrity.py"];
+    intelligence [label="Intelligence core\n5 strategy families\n[defect: trend may be unbound]\n[code] intelligence/intelligence_core.py"];
+    decision [label="Decision engine\nvalidation + confidence >= 0.65\n[code] intelligence/decision_engine.py"];
+    predictor [label="Predictor ensemble\nRF + XGB + optional River\n[defect: candidate River participates]\n[code] learning/predictor.py"];
+    simulator [fillcolor="#fef3c7", label="Paper simulator\nSpot + Futures lifecycle\n[code] paper_trading/simulator.py"];
+    risk [fillcolor="#fef3c7", label="Static + adaptive risk\n[defect: effective limits diverge]\n[code] risk / paper_trading"];
+    learning [label="Live learning + trainer + registry\n[defect: activation/rollback gaps]\n[code] learning"];
+    monitoring [label="Drift + health + recovery\n[partial] monitoring/drift_monitor.py\n[code] core/disaster_recovery.py"];
+    assistant [label="Local assistant\nNLU + plan + tools + memory\n[partial] src_tauri/backend/assistant_*"];
+    notifications [label="Telegram client + queue\n[optional] notifications"];
+
+    bridge -> orchestrator [label="runtime calls"];
+    orchestrator -> eventbus [label="subscribes / publishes"];
+    scanner -> discovery [label="eligible symbols"];
+    scanner -> candles [label="refresh history"];
+    scanner -> intelligence [label="prioritized scan"];
+    wsmanager -> eventbus [label="MARKET_DATA"];
+    candles -> intelligence [label="OHLC features"];
+    intelligence -> decision [label="direct async evaluation"];
+    decision -> eventbus [label="VALIDATED / REJECTED"];
+    eventbus -> orchestrator [label="async dispatch"];
+    orchestrator -> predictor [label="live confidence gate"];
+    orchestrator -> simulator [label="paper execution / exits"];
+    simulator -> risk [label="validates / sizes"];
+    simulator -> eventbus [label="orders / positions / trades"];
+    eventbus -> learning [label="outcomes / model events"];
+    learning -> predictor [label="train / activate / online update"];
+    eventbus -> monitoring [label="health / drift inputs"];
+    api -> assistant [label="assistant routes"];
+    orchestrator -> notifications [label="bounded queue"];
+  }
+
+  subgraph cluster_data {
+    label="Local durable and file state";
+    color="#fca5a5";
+    sqlite [shape=cylinder, fillcolor="#fee2e2", label="SQLite\n25 tables, WAL, FULL sync\n[runtime] integrity_check=ok\n[data] data/blackmarket.db"];
+    settings [shape=folder, fillcolor="#fee2e2", label="Runtime + intelligence settings\n[defect: incompatible schemas]\n[data] runtime settings JSON"];
+    equity [shape=folder, fillcolor="#fee2e2", label="Daily equity baseline\n[defect: omitted from backup]\n[data] daily_equity_state.json"];
+    models [shape=folder, fillcolor="#fee2e2", label="Model artifacts + validation reports\n[runtime] no active RF/XGB champion\n[data] models/"];
+    logs [shape=folder, fillcolor="#fee2e2", label="Logs + diagnostics + backups\n[data] logs/, release-output/"];
+    repo [shape=cylinder, fillcolor="#fee2e2", label="Repositories / persistence boundary\n[code] database/repositories.py"];
+    repo -> sqlite [label="reads / writes"];
+    orchestrator -> repo [label="uses"];
+    learning -> models [label="writes / loads"];
+    orchestrator -> settings [label="loads / saves"];
+    simulator -> equity [label="persists baseline"];
+    monitoring -> logs [label="writes"];
+    backend -> logs [label="bounded logs"];
+  }
+
+  subgraph cluster_external {
+    label="External network dependencies (public data only)";
+    color="#fcd34d";
+    binance_rest [shape=ellipse, fillcolor="#fef9c3", label="Binance public REST\nSpot + USDM Futures"];
+    binance_ws [shape=ellipse, fillcolor="#fef9c3", label="Binance public WebSocket\nno private account stream"];
+    telegram [shape=ellipse, fillcolor="#fef9c3", label="Telegram Bot API\noptional, credential-gated"];
+    scanner -> binance_rest [label="public HTTPS"];
+    wsmanager -> binance_ws [label="public WSS"];
+    notifications -> telegram [label="HTTPS when configured"];
+  }
+
+  unknown [shape=note, style="dashed,filled", fillcolor="#f1f5f9", label="Unknown / not verified in this audit\nClean-machine installer behavior\nSustained production Binance streams\nRemote tagged CI result\nCode-signing trust chain"];
+  unknown -> backend [style=dashed, arrowhead=none, color="#94a3b8"];
+
+  /* Evidence index (resolvable repository-relative sources):
+     core/orchestrator.py:57-136, market/scanner.py:257-436,
+     exchange/websocket_manager.py:77-155, intelligence/intelligence_core.py:61-123,
+     intelligence/decision_engine.py:21-46, paper_trading/simulator.py,
+     learning/live_service.py, learning/predictor.py:59-100,
+     src_tauri/backend/main.py, src_tauri/backend/bridge/orchestrator_bridge.py,
+     blackmarket-desktop/src-tauri/src/backend.rs, blackmarket-desktop/src/App.tsx,
+     database/repositories.py, docs/diagrams/deployment-release-topology.dot.
+     Runtime observations: data/blackmarket.db, logs/blackmarket.log,
+     models/validation/*.json, release-output/release-manifest.json.
+  */
+}

@@ -1,0 +1,6 @@
+- Cross-component messages go through the `EventBus` using typed `EventType` constants from `event_models.py` rather than direct method calls, keeping subsystems decoupled.
+- Every significant lifecycle transition (event bus start/stop, component health changes, runtime settings applied, autonomous decisions) is emitted via `core.observability.log_event` with a `component`, `operation`, `outcome` and `recommendation` field.
+- Heavy or optional dependencies (e.g. `psutil`, `joblib`, `src_tauri.backend.api.routes.schemas.SettingsRequest`, `database.repositories.Repository`) are imported lazily inside functions/methods instead of at module top level to avoid cold-start cost and circular imports.
+- Long-running background work uses `asyncio.create_task` with explicit names (e.g. `blackmarket-telegram-worker`) and drains via bounded `asyncio.Queue` with overflow handling that drops oldest items after logging.
+- State mutations that cross process boundaries use atomic file operations (`tempfile.NamedTemporaryFile` + `os.replace`) plus checksum/metadata sidecar files for backups and settings restores.
+- Component health is reported through `HealthMonitor.check_component(name, is_healthy, details)` and aggregated via `update_metrics`, producing a uniform `{status, components, metrics, uptime_seconds}` snapshot.

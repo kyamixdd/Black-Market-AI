@@ -1,0 +1,1 @@
+PowerShell Core scripts for Windows packaging (PyInstaller 6.14.2, NSIS/Tauri); Node.js ESM scripts using Playwright (Chromium) for responsive smoke testing and a custom AST+regex symbol scanner for Python/TypeScript/Rust; Python 3 for version consistency validation.

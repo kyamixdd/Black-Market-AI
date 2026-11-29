@@ -1,0 +1,1 @@
+Ingests spot/futures market data, maintains candle and ticker caches, and runs technical/regime analysis to feed the strategy intelligence layer.

@@ -1,0 +1,1 @@
+Top-level entry point and configuration hub that boots the async orchestrator, wires all subsystems (exchange, market data, intelligence, learning, paper trading, risk, notifications) to a shared event bus backed by SQLite.

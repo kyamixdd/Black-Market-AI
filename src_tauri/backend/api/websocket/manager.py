@@ -32,6 +32,12 @@ EVENT_TO_CHANNELS: dict[EventType, tuple[WebSocketChannel, ...]] = {
     ),
     EventType.SIGNAL_EXPIRED: (WebSocketChannel.SIGNAL_UPDATES,),
     EventType.PREDICTION: (WebSocketChannel.LEARNING_UPDATES,),
+    # TRADE_PROPOSED was missing here; start() only subscribes to mapped event
+    # types, so proposed trades never reached any desktop channel.
+    EventType.TRADE_PROPOSED: (
+        WebSocketChannel.PORTFOLIO_UPDATES,
+        WebSocketChannel.SIGNAL_UPDATES,
+    ),
     EventType.TRADE_EXECUTED: (
         WebSocketChannel.PORTFOLIO_UPDATES,
         WebSocketChannel.POSITION_UPDATES,

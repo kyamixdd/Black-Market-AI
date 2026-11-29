@@ -103,6 +103,7 @@ class TestHistoricalBacktester:
             strategies=["momentum"],  # Use just one for speed
             timeframes=["1h"],
             markets=["SPOT"],
+            symbols=["BTCUSDT"],
             min_confidence=0.5
         )
 
@@ -110,11 +111,26 @@ class TestHistoricalBacktester:
 
         assert isinstance(result, BacktestResult)
         assert result.config == config
-        assert len(result.trades) >= 0  # May have 0 trades in short period
+        assert isinstance(result.trades, list)
+        assert result.metrics["total_trades"] == len(result.trades)
         assert len(result.equity_curve) > 0
         assert "total_return" in result.metrics
         assert result.max_drawdown_pct >= 0
-        assert result.sharpe_ratio >= 0
+        assert result.sharpe_ratio is not None
+
+    @pytest.mark.asyncio
+    async def test_backtest_fails_loudly_without_data(self, backtester):
+        """Engine must refuse to report a backtest with no resolvable universe."""
+        config = BacktestConfig(
+            start_date=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            end_date=datetime(2024, 1, 2, tzinfo=timezone.utc),
+            strategies=["momentum"],
+            timeframes=["1h"],
+            markets=["SPOT"],
+            symbols=[]  # empty universe and empty eligible DB
+        )
+        with pytest.raises(ValueError):
+            backtester.run_backtest(config)
 
     @pytest.mark.asyncio
     async def test_backtest_metrics_calculation(self, backtester):
@@ -126,6 +142,7 @@ class TestHistoricalBacktester:
             strategies=["momentum", "breakout"],
             timeframes=["1h"],
             markets=["SPOT"],
+            symbols=["BTCUSDT"],
             min_confidence=0.4
         )
 
@@ -151,6 +168,7 @@ class TestHistoricalBacktester:
             strategies=["momentum", "breakout"],
             timeframes=["1h"],
             markets=["SPOT"],
+            symbols=["BTCUSDT"],
             min_confidence=0.4
         )
 
@@ -171,7 +189,8 @@ class TestHistoricalBacktester:
             initial_balance=500.0,
             strategies=["momentum"],
             timeframes=["1h"],
-            markets=["SPOT"]
+            markets=["SPOT"],
+            symbols=["BTCUSDT"]
         )
 
         result = backtester.run_backtest(config)
@@ -188,14 +207,17 @@ class TestHistoricalBacktester:
             initial_balance=500.0,
             strategies=["momentum"],
             timeframes=["1h"],
-            markets=["SPOT"]
+            markets=["SPOT"],
+            symbols=["BTCUSDT"]
         )
 
         result = backtester.run_backtest(config)
 
-        assert result.sharpe_ratio >= 0
-        assert result.sortino_ratio >= 0
-        assert result.calmar_ratio >= 0
+        # Ratios must be JSON-safe numbers (or None for undefined Sortino);
+        # they are legitimately sign-bearing and must not be clamped to >= 0.
+        assert isinstance(result.sharpe_ratio, float)
+        assert result.sortino_ratio is None or isinstance(result.sortino_ratio, float)
+        assert isinstance(result.calmar_ratio, float)
 
     @pytest.mark.asyncio
     async def test_out_of_sample_testing(self, backtester):
@@ -207,7 +229,8 @@ class TestHistoricalBacktester:
             initial_balance=500.0,
             strategies=["momentum"],
             timeframes=["1h"],
-            markets=["SPOT"]
+            markets=["SPOT"],
+            symbols=["BTCUSDT"]
         )
 
         result = backtester.run_backtest(config)
@@ -218,6 +241,10 @@ class TestHistoricalBacktester:
         assert "metrics" in oos
         assert "sharpe" in oos
         assert "max_drawdown_pct" in oos
+        # Holdout isolation: the in-sample simulation must stop before the holdout
+        assert result.equity_curve[-1][0] <= config.holdout_start
+        for trade in result.trades:
+            assert trade.entry_time < config.holdout_start
 
     @pytest.mark.asyncio
     async def test_parameter_sensitivity(self, backtester):
@@ -229,6 +256,7 @@ class TestHistoricalBacktester:
             strategies=["momentum"],
             timeframes=["1h"],
             markets=["SPOT"],
+            symbols=["BTCUSDT"],
             parameter_grid={"risk_per_trade_pct": [0.3, 0.5, 1.0]}
         )
 
@@ -288,6 +316,7 @@ class TestStrategyLaboratory:
                 strategies=["momentum"],
                 timeframes=["1h"],
                 markets=["SPOT"],
+                symbols=["BTCUSDT"],
                 min_confidence=0.5
             ),
             BacktestConfig(
@@ -297,6 +326,7 @@ class TestStrategyLaboratory:
                 strategies=["breakout"],
                 timeframes=["1h"],
                 markets=["SPOT"],
+                symbols=["BTCUSDT"],
                 min_confidence=0.5
             )
         ]
@@ -320,7 +350,8 @@ class TestStrategyLaboratory:
                 initial_balance=500.0,
                 strategies=["momentum"],
                 timeframes=["1h"],
-                markets=["SPOT"]
+                markets=["SPOT"],
+                symbols=["BTCUSDT"]
             )
         ]
 
@@ -344,7 +375,8 @@ class TestStrategyLaboratory:
                 initial_balance=500.0,
                 strategies=["momentum"],
                 timeframes=["1h"],
-                markets=["SPOT"]
+                markets=["SPOT"],
+                symbols=["BTCUSDT"]
             )
         ]
 

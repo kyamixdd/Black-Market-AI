@@ -1,0 +1,4 @@
+- Diagram edges distinguish verified relationships (solid) from evidence gaps or unverified runtime behavior (dashed), with bracketed labels such as `[code]`, `[runtime]`, `[data]`, `[defect]`, `[partial]`, `[deprecated]`.
+- Superpowers artifacts pair a dated plan file in `docs/superpowers/plans/` with a corresponding design spec in `docs/superpowers/specs/`, both pinned to an exact git baseline commit.
+- Shared interface contracts between plan tasks are defined once as frozen Python dataclasses embedded directly in the plan document rather than copied across files.
+- Audit and stage-progress documents follow a dated filename convention (`STAGE9_...`, `STAGE10_...`, `STAGE12_...`) and reference findings by ID (F-01 through F-54) so diagram nodes and report sections stay aligned.

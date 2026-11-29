@@ -423,7 +423,10 @@ class Simulator:
         market = signal["market"]
         balance = self.get_balance(market)
         qty, leverage = self._calculate_order_quantity(signal, balance)
-        leverage = self.risk_manager.validate_leverage(market, signal.get("leverage", 1.0))
+        # Re-cap through the risk manager but keep the adaptive leverage
+        # reduction computed during sizing; re-deriving it from the raw signal
+        # discarded the adaptive decision and desynced qty from leverage.
+        leverage = self.risk_manager.validate_leverage(market, leverage)
         if leverage < 1.0 or (market == "SPOT" and leverage != 1.0):
             logger.warning("Order %s rejected: invalid market leverage", signal.get("signal_id"))
             return None
@@ -1109,8 +1112,24 @@ class Simulator:
             logger.warning("Limit order %s rejected: pending orders exceed available balance", signal["signal_id"])
             return None
 
-        # Limit orders don't fill immediately - they go to open_orders
-        order_id = f"ORD-{uuid.uuid4().hex[:8].upper()}"
+        # Limit orders don't fill immediately - they go to open_orders.
+        # Derive a deterministic id from the signal so retries are idempotent
+        # (the market path already uses AUTO-{signal_id}); a random id let the
+        # same signal park multiple pending orders against one balance.
+        signal_id = str(signal.get("signal_id", ""))
+        if signal_id and signal_id != "MANUAL":
+            existing = next(
+                (
+                    order for order in self.open_orders.values()
+                    if order.get("signal_id") == signal_id and order.get("status") == "OPEN"
+                ),
+                None,
+            )
+            if existing is not None:
+                return existing["order_id"]
+            order_id = f"LMT-{signal_id}"[:64]
+        else:
+            order_id = f"ORD-{uuid.uuid4().hex[:16].upper()}"
         order = {
             "order_id": order_id,
             "symbol": signal["symbol"],

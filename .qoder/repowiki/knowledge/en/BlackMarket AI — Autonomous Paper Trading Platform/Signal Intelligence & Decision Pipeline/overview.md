@@ -1,0 +1,1 @@
+Orchestrates multi-strategy market analysis, feature engineering, confidence scoring, and signal validation to produce validated trading signals.

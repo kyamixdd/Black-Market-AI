@@ -1,0 +1,6 @@
+- Each module defines its own `logger = logging.getLogger(__name__)` and uses it consistently for warnings/info/error paths.
+- REST endpoints are exposed as thin async methods that build a params dict and delegate to `self._get(...)`, keeping URL construction inside the client class.
+- Retry loops use exponential backoff with jitter (`0.5 * 2**attempt + random.uniform(0, 0.25)`), capped at 8 seconds, and honor `Retry-After` headers when present.
+- Long-running async operations wrap body code in `except asyncio.CancelledError: raise` before catching transport errors, so cancellation propagates immediately.
+- Per-market state is tracked via parallel dicts keyed by `"SPOT"` / `"FUTURES"` (e.g. `_tasks_by_market`, `_connected_by_market`, `_last_message_by_market`).
+- External dependencies (rate limiter, symbol registry) are passed through constructors rather than imported as globals, enabling injection and testing.

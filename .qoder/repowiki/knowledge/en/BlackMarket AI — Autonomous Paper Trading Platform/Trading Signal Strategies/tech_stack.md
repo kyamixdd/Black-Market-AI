@@ -1,0 +1,1 @@
+NumPy arrays for OHLC series; relies on external `market.momentum_analyzer`, `market.volatility_analyzer`, and `market.volume_analyzer` for indicator math (SMA, RSI, MACD, Bollinger Bands, ATR, volume expansion).

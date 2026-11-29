@@ -6,6 +6,8 @@ from enum import Enum
 from typing import Any, Literal
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 
+from config import SUPPORTED_TIMEFRAMES
+
 
 class MarketType(str, Enum):
     SPOT = "SPOT"
@@ -163,7 +165,9 @@ class SignalResponse(BaseModel):
     reasons: list[str]
     status: SignalStatus
     created_at: datetime
-    data_freshness: str = "LIVE"
+    # Freshness must be reported by the producer; defaulting to "LIVE" would
+    # claim validated data when none was measured.
+    data_freshness: str = "UNKNOWN"
     weight: float | None = None
 
 
@@ -589,7 +593,10 @@ class SettingsRequest(BaseModel):
     @field_validator("timeframes")
     @classmethod
     def validate_timeframes(cls, value):
-        allowed = {"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M"}
+        # The engine's supported timeframe catalog is the single source of
+        # truth; accepting extra values here (2h/6h/8h/12h/3d/1M) would let
+        # settings pass validation but fail or stall at runtime.
+        allowed = set(SUPPORTED_TIMEFRAMES)
         if value is None:
             return value
         if not value or len(value) > 15 or len(set(value)) != len(value):
