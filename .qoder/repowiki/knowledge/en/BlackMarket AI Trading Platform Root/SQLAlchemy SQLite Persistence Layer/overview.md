@@ -1,0 +1,1 @@
+SQLAlchemy-based persistence package providing SQLite connection lifecycle, declarative trading-domain models, and a unified Repository API for all read/write operations.

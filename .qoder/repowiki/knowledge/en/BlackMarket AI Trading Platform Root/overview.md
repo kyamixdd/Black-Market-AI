@@ -1,0 +1,1 @@
+Repository root that boots the async BlackMarket orchestrator, wires all trading subsystems to a shared event bus, and exposes them through Tauri desktop and Next.js web frontends.

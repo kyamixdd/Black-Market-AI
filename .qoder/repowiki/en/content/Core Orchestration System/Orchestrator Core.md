@@ -9,7 +9,17 @@
 - [event_models.py](file://core/event_models.py)
 - [disaster_recovery.py](file://core/disaster_recovery.py)
 - [orchestrator_bridge.py](file://src_tauri/backend/bridge/orchestrator_bridge.py)
+- [drift_monitor.py](file://monitoring/drift_monitor.py)
+- [evolution_service.py](file://learning/evolution_service.py)
 </cite>
+
+## Update Summary
+**Changes Made**
+- Enhanced drift monitoring with real-time accuracy metrics and calibration tracking
+- Added per-strategy Sharpe ratio computation and trade count integration
+- Integrated StrategyEvolutionService for autonomous strategy parameter evolution
+- Updated health monitoring to include evolution service status
+- Enhanced autonomous decision tracking with strategy performance metrics
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -25,6 +35,8 @@
 ## Introduction
 The Orchestrator is the central nervous system of Black Market AI. It owns the application lifecycle, wires subsystems together through dependency injection, coordinates market data and intelligence flows, runs paper trading simulation, integrates learning and strategy evolution, monitors health and drift, and provides disaster recovery and runtime control. It exposes a stable bridge for API endpoints while keeping execution logic centralized.
 
+**Updated** Enhanced with advanced drift monitoring capabilities including real-time accuracy metrics, per-strategy Sharpe ratios, and autonomous strategy evolution through StrategyEvolutionService integration.
+
 ## Project Structure
 At startup, `main.py` validates configuration, initializes the database, constructs the Orchestrator, starts the event bus, registers signal handlers, and then runs either the terminal dashboard or the headless engine. The Orchestrator loads symbol registries, discovers exchange symbols, subscribes to events, starts disaster recovery, and launches background services such as scanning, learning, evolution, and Telegram command polling.
 
@@ -38,7 +50,8 @@ Orchestrator --> Intelligence["IntelligenceCore<br/>Decision, features, strategi
 Orchestrator --> Simulator["Simulator<br/>Paper trading execution"]
 Orchestrator --> Risk["AdaptiveRiskEngine<br/>Dynamic risk controls"]
 Orchestrator --> Learning["LiveLearningService<br/>Model training and promotion"]
-Orchestrator --> Evolution["StrategyEvolutionService<br/>Backtest → shadow → promote/rollback"]
+Orchestrator --> Evolution["StrategyEvolutionService<br/>Autonomous parameter evolution"]
+Orchestrator --> DriftMonitor["DriftMonitor<br/>Real-time accuracy & Sharpe tracking"]
 Orchestrator --> Recovery["DisasterRecovery<br/>Backups, replay, idempotency"]
 Orchestrator --> Bridge["OrchestratorBridge<br/>API access layer"]
 ```
@@ -49,6 +62,8 @@ Orchestrator --> Bridge["OrchestratorBridge<br/>API access layer"]
 - [event_bus.py:18-133](file://core/event_bus.py#L18-L133)
 - [disaster_recovery.py:45-376](file://core/disaster_recovery.py#L45-L376)
 - [orchestrator_bridge.py:25-37](file://src_tauri/backend/bridge/orchestrator_bridge.py#L25-L37)
+- [drift_monitor.py:136-191](file://monitoring/drift_monitor.py#L136-L191)
+- [evolution_service.py:57-84](file://learning/evolution_service.py#L57-L84)
 
 **Section sources**
 - [main.py:45-100](file://main.py#L45-L100)
@@ -67,7 +82,8 @@ The Orchestrator composes these subsystems during initialization:
 - Adaptive risk engine integrated into both simulator and orchestrator monitoring.
 - Scanner coordinating market discovery, streaming, and analysis.
 - Live learning service, outcome labeler, performance analyzer, and drift monitor.
-- Strategy evolution service for continuous model and parameter improvement.
+- **Enhanced** Strategy evolution service for continuous autonomous parameter tuning with shadow testing and automatic rollback.
+- **Enhanced** Drift monitor with real-time accuracy metrics, per-strategy Sharpe ratios, and trade count integration.
 - Health monitor aggregating component readiness and metrics.
 - Disaster recovery orchestrator providing backups, position recovery, idempotent processing, and persistent queues.
 - Optional Telegram client for notifications and remote commands.
@@ -77,13 +93,18 @@ Key responsibilities include:
 - Subscribing to structured events.
 - Running autonomous paper trading decisions with confidence gating.
 - Persisting orders, positions, trades, and runtime state.
-- Monitoring health, drift, and adaptive risk.
+- Monitoring health, drift, and adaptive risk with enhanced metrics.
+- Managing autonomous strategy evolution through StrategyEvolutionService.
 - Exposing status and control via the API bridge.
+
+**Updated** Added StrategyEvolutionService for autonomous parameter evolution and enhanced DriftMonitor with real-time accuracy and per-strategy performance tracking.
 
 **Section sources**
 - [orchestrator.py:58-140](file://core/orchestrator.py#L58-L140)
 - [event_models.py:12-56](file://core/event_models.py#L12-L56)
 - [event_bus.py:18-133](file://core/event_bus.py#L18-L133)
+- [drift_monitor.py:136-191](file://monitoring/drift_monitor.py#L136-L191)
+- [evolution_service.py:57-84](file://learning/evolution_service.py#L57-L84)
 
 ## Architecture Overview
 The Orchestrator follows an event-driven architecture with explicit lifecycle phases:
@@ -231,7 +252,7 @@ The runtime loop starts the scanner, optionally schedules learning and evolution
 
 - Scanner starts market scanning and streaming.
 - Learning service runs when automatic model training is enabled.
-- Strategy evolution runs when automatic evolution is enabled.
+- **Enhanced** Strategy evolution service runs when automatic evolution is enabled, performing autonomous parameter tuning with shadow testing and automatic rollback.
 - Telegram command loop polls commands and applies runtime settings.
 - Every minute, the orchestrator triggers disaster recovery heartbeat, refreshes health status, and persists open positions and daily equity baseline.
 
@@ -401,7 +422,7 @@ Configuration defaults and environment variables are defined centrally. Examples
 - Paper capital: `SPOT_INITIAL_BALANCE`, `FUTURES_INITIAL_BALANCE`, `PAPER_TRADING_ENABLED`.
 - Risk management: `RISK_PER_TRADE_PCT`, `RISK_MAX_DAILY_LOSS_PCT`, `RISK_MAX_TOTAL_OPEN_PCT`, `RISK_MAX_LEVERAGE`, `RISK_MAX_POSITION_SIZE_PCT`, `RISK_MAX_ASSET_EXPOSURE_PCT`, `MAX_SPOT_POSITIONS`, `MAX_FUTURES_POSITIONS`.
 - Learning: `LEARNING_MODE`, `ML_ENABLED`, `ADAPTIVE_LEARNING_ENABLED`, `AUTO_MODEL_TRAINING`, `AUTO_PAPER_TRADING_ENABLED`, `MODEL_VALIDATION_REQUIRED`.
-- Strategy evolution: `AUTO_STRATEGY_EVOLUTION_ENABLED`, `STRATEGY_EVOLUTION_INTERVAL_SECONDS`, `STRATEGY_EVOLUTION_LOOKBACK_DAYS`.
+- **Enhanced** Strategy evolution: `AUTO_STRATEGY_EVOLUTION_ENABLED`, `STRATEGY_EVOLUTION_INTERVAL_SECONDS`, `STRATEGY_EVOLUTION_LOOKBACK_DAYS`.
 - Telegram: `TELEGRAM_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
 - System safety: `SIGNAL_STALE_SECONDS`, `AUTO_RECOVERY_ENABLED`, `MODEL_ROLLBACK_ENABLED`.
 - Scanner limits: `MAX_WEBSOCKET_CONNECTIONS`, `MAX_STREAMS_PER_CONNECTION`, `MAX_CONCURRENT_SCANS`, `SCANNER_ANALYSIS_BATCH_SIZE`, `SCANNER_STREAM_SYMBOL_LIMIT`, `MIN_NOTIONAL`, `SIGNAL_DEDUP_WINDOW_SECONDS`.
@@ -431,8 +452,10 @@ UpdateRuntime --> LogApplied["Log runtime settings applied"]
 - [orchestrator.py:151-257](file://core/orchestrator.py#L151-L257)
 - [config.py:44-141](file://config.py#L44-L141)
 
-### Health Monitoring and Drift Awareness
-Health monitoring collects scanner status, WebSocket state, model availability, paper trading readiness, database diagnostics, and drift monitor status. Drift monitoring evaluates recent accuracy and calibration, strategy Sharpe proxies, regime context, and system resources at throttled intervals.
+### Enhanced Health Monitoring and Drift Awareness
+Health monitoring collects scanner status, WebSocket state, model availability, paper trading readiness, database diagnostics, and drift monitor status. **Enhanced** Drift monitoring evaluates recent accuracy and calibration, per-strategy Sharpe proxies, regime context, and system resources at throttled intervals.
+
+**Updated** The drift monitor now computes real-time accuracy metrics from labeled predictions, calculates Brier score calibration, tracks per-strategy Sharpe ratios with trade counts, and monitors system resources (CPU, memory, disk usage).
 
 ```mermaid
 flowchart TD
@@ -441,16 +464,101 @@ ScannerStatus --> WSStatus["Collect WebSocket status"]
 WSStatus --> ModelStatus["Check predictor trained and active"]
 ModelStatus --> HealthChecks["Update health monitor components"]
 HealthChecks --> Metrics["Update metrics: scanner, symbols, websocket, learning, paper trading, database, drift"]
-Metrics --> Return([Return health status])
+Metrics --> DriftEvaluation["Evaluate drift metrics"]
+DriftEvaluation --> Accuracy["Compute recent accuracy from labeled predictions"]
+Accuracy --> Calibration["Calculate Brier score calibration"]
+Calibration --> StrategyMetrics["Compute per-strategy Sharpe ratios"]
+StrategyMetrics --> TradeCounts["Track trade counts per strategy"]
+TradeCounts --> Return([Return health status])
 ```
 
 **Diagram sources**
 - [orchestrator.py:332-436](file://core/orchestrator.py#L332-L436)
 - [orchestrator.py:899-976](file://core/orchestrator.py#L899-L976)
+- [drift_monitor.py:192-278](file://monitoring/drift_monitor.py#L192-L278)
 
 **Section sources**
 - [orchestrator.py:332-436](file://core/orchestrator.py#L332-L436)
 - [orchestrator.py:899-976](file://core/orchestrator.py#L899-L976)
+- [drift_monitor.py:192-278](file://monitoring/drift_monitor.py#L192-L278)
+
+### Enhanced Drift Monitoring with Real-Time Metrics
+**New** The drift monitor provides comprehensive performance degradation detection with real-time accuracy tracking:
+
+- **Real-time Accuracy**: Computes prediction accuracy from labeled predictions over rolling windows
+- **Calibration Tracking**: Monitors Brier score deterioration to detect probability calibration issues
+- **Per-Strategy Performance**: Calculates Sharpe ratios for individual strategies with minimum trade thresholds
+- **Trade Count Integration**: Tracks trade volumes per strategy to ensure statistical significance
+- **System Resource Monitoring**: Watches CPU, memory, and disk usage with configurable thresholds
+- **Regime Detection**: Monitors market regime stability and adverse regime persistence
+
+```mermaid
+flowchart TD
+DriftInput["Drift Monitor Input"] --> AccuracyCalc["Accuracy Calculation"]
+DriftInput --> CalibrationCalc["Brier Score Calibration"]
+DriftInput --> StrategyAnalysis["Per-Strategy Analysis"]
+AccuracyCalc --> RollingWindow["Rolling Window Metrics"]
+CalibrationCalc --> BaselineComparison["Baseline Comparison"]
+StrategyAnalysis --> SharpeCalc["Sharpe Ratio Computation"]
+StrategyAnalysis --> TradeTracking["Trade Count Tracking"]
+SharpeCalc --> ThresholdCheck["Threshold Evaluation"]
+TradeTracking --> StatisticalSignificance["Statistical Significance Check"]
+BaselineComparison --> AlertGeneration["Alert Generation"]
+ThresholdCheck --> AlertGeneration
+StatisticalSignificance --> AlertGeneration
+```
+
+**Diagram sources**
+- [drift_monitor.py:192-278](file://monitoring/drift_monitor.py#L192-L278)
+- [drift_monitor.py:405-482](file://monitoring/drift_monitor.py#L405-L482)
+- [orchestrator.py:934-976](file://core/orchestrator.py#L934-L976)
+
+**Section sources**
+- [drift_monitor.py:192-278](file://monitoring/drift_monitor.py#L192-L278)
+- [drift_monitor.py:405-482](file://monitoring/drift_monitor.py#L405-L482)
+- [orchestrator.py:934-976](file://core/orchestrator.py#L934-L976)
+
+### StrategyEvolutionService Integration for Autonomous Management
+**New** The StrategyEvolutionService provides continuous autonomous strategy parameter evolution:
+
+- **Experiment Generation**: Creates parameter experiments within safe boundaries (EVOLUTION_SPACE)
+- **Backtest Acceptance Gate**: Validates experiments through historical backtesting
+- **Shadow Testing**: Performs rolling out-of-sample A/B testing against baseline performance
+- **Automatic Promotion**: Applies successful experiments to live strategies
+- **Post-Promotion Observation**: Monitors prediction accuracy after promotion with automatic rollback
+- **Safety Boundaries**: Never modifies risk limits, leverage, or position caps - only strategy parameters
+
+```mermaid
+flowchart TD
+Start([Strategy Evolution Cycle]) --> GenerateExp["Generate Parameter Experiment"]
+GenerateExp --> BacktestGate["Historical Backtest Gate"]
+BacktestGate --> |Reject| RejectExp["Reject Experiment"]
+BacktestGate --> |Accept| ShadowTest["Shadow A/B Testing"]
+ShadowTest --> MinDays{"Minimum Days Met?"}
+MinDays --> |No| ContinueShadow["Continue Shadow Testing"]
+MinDays --> |Yes| EvaluateShadow["Evaluate Shadow Results"]
+EvaluateShadow --> |Reject| RejectAfterShadow["Reject After Shadow Test"]
+EvaluateShadow --> |Accept| PromoteLive["Promote to Live Strategies"]
+PromoteLive --> ObserveAcc["Observe Prediction Accuracy"]
+ObserveAcc --> AccDrop{"Accuracy Drop > Threshold?"}
+AccDrop --> |Yes| Rollback["Automatic Rollback"]
+AccDrop --> |No| Stable["Stable Performance"]
+Rollback --> Idle["Return to Idle State"]
+Stable --> ContinueObserve["Continue Observation"]
+ContinueObserve --> NextCycle["Next Evolution Cycle"]
+```
+
+**Diagram sources**
+- [evolution_service.py:87-121](file://learning/evolution_service.py#L87-L121)
+- [evolution_service.py:125-182](file://learning/evolution_service.py#L125-L182)
+- [evolution_service.py:207-275](file://learning/evolution_service.py#L207-L275)
+- [evolution_service.py:279-355](file://learning/evolution_service.py#L279-L355)
+
+**Section sources**
+- [evolution_service.py:87-121](file://learning/evolution_service.py#L87-L121)
+- [evolution_service.py:125-182](file://learning/evolution_service.py#L125-L182)
+- [evolution_service.py:207-275](file://learning/evolution_service.py#L207-L275)
+- [evolution_service.py:279-355](file://learning/evolution_service.py#L279-L355)
 
 ### Disaster Recovery Integration
 Disaster recovery is constructed with references to database, simulator, WebSocket manager, exchange clients, symbol registry, candle manager, Telegram client, state persistence, and reconnect callback. During initialization, recovery is started to restore positions and prepare backup/replay infrastructure. During runtime, periodic state persistence saves open positions and daily equity baseline.
@@ -486,7 +594,7 @@ DR --> Checkpoints["ModelCheckpointRecovery"]
 - [disaster_recovery.py:513-755](file://core/disaster_recovery.py#L513-L755)
 
 ### API Bridge and External Control
-The OrchestratorBridge provides read-only and control-oriented access to orchestrator state for FastAPI endpoints. It exposes market data status, snapshots, candles, analytics, signals, portfolio, positions, trades, intelligence metrics, learning status, model registry, and risk metrics. It also allows runtime control through the orchestrator’s settings and status methods.
+The OrchestratorBridge provides read-only and control-oriented access to orchestrator state for FastAPI endpoints. It exposes market data status, snapshots, candles, analytics, signals, portfolio, positions, trades, intelligence metrics, learning status, model registry, and risk metrics. It also allows runtime control through the orchestrator's settings and status methods.
 
 ```mermaid
 graph TB
@@ -526,6 +634,8 @@ The Orchestrator has high cohesion around lifecycle and coordination but depends
 - Intelligence core depends on event bus, candle manager, and integrity guardian.
 - Simulator depends on event bus, cache, and adaptive risk engine.
 - Adaptive risk engine depends on simulator callbacks and orchestrator scheduling.
+- **Enhanced** Strategy evolution service depends on orchestrator for strategy access and repository for experiment persistence.
+- **Enhanced** Drift monitor depends on repository for prediction history and risk engine for adaptive risk context.
 - Disaster recovery depends on database, simulator, websocket manager, exchange clients, registry, candle manager, telegram client, and orchestrator persistence functions.
 - API bridge depends on orchestrator, repository, candle manager, simulator, and intelligence.
 
@@ -539,6 +649,8 @@ Orchestrator --> Scanner
 Orchestrator --> Intelligence
 Orchestrator --> Simulator
 Orchestrator --> Risk
+Orchestrator --> Evolution
+Orchestrator --> DriftMonitor
 Orchestrator --> Recovery
 Orchestrator --> Bridge
 Scanner --> ExchangeClients
@@ -552,6 +664,10 @@ Intelligence --> Integrity
 Simulator --> EventBus
 Simulator --> Cache
 Simulator --> Risk
+Evolution --> Orchestrator
+Evolution --> Repository
+DriftMonitor --> Repository
+DriftMonitor --> Risk
 Recovery --> Database
 Recovery --> Simulator
 Recovery --> WSManager
@@ -570,25 +686,33 @@ Bridge --> Intelligence
 - [orchestrator.py:58-140](file://core/orchestrator.py#L58-L140)
 - [orchestrator_bridge.py:25-37](file://src_tauri/backend/bridge/orchestrator_bridge.py#L25-L37)
 - [disaster_recovery.py:45-376](file://core/disaster_recovery.py#L45-L376)
+- [evolution_service.py:60-84](file://learning/evolution_service.py#L60-L84)
+- [drift_monitor.py:152-191](file://monitoring/drift_monitor.py#L152-L191)
 
 **Section sources**
 - [orchestrator.py:58-140](file://core/orchestrator.py#L58-L140)
 - [orchestrator_bridge.py:25-37](file://src_tauri/backend/bridge/orchestrator_bridge.py#L25-L37)
 - [disaster_recovery.py:45-376](file://core/disaster_recovery.py#L45-L376)
+- [evolution_service.py:60-84](file://learning/evolution_service.py#L60-L84)
+- [drift_monitor.py:152-191](file://monitoring/drift_monitor.py#L152-L191)
 
 ## Performance Considerations
 - Event bus queue overflow protection drops events when full and logs detailed diagnostics.
 - Confidence gate caches calibration results for five minutes to reduce repeated database queries.
-- Drift monitor evaluation is throttled to once per minute and uses optional psutil metrics with fallbacks.
+- **Enhanced** Drift monitor evaluation is throttled to once per minute and uses optional psutil metrics with fallbacks.
+- **Enhanced** Per-strategy Sharpe ratio computation processes recent trades efficiently with minimum trade thresholds.
 - State persistence batches open positions and daily equity baseline writes.
 - Scanner and WebSocket limits are configurable to prevent resource exhaustion.
 - Telegram notification queue is bounded and drops oldest messages under load.
+- **New** Strategy evolution service operates independently with its own scheduling and error handling.
 
 Recommendations:
 - Monitor event bus dropped counts and queue sizes.
 - Tune `SIGNAL_STALE_SECONDS` and scanner batch sizes according to exchange latency.
 - Ensure disk space and SQLite WAL mode are healthy for backups and persistence.
 - Use health status and autonomous status APIs to detect readiness degradation early.
+- Monitor drift alert frequency and severity for early warning of model degradation.
+- Track evolution service state and experiment outcomes for autonomous parameter optimization.
 
 [No sources needed since this section provides general guidance]
 
@@ -618,15 +742,28 @@ Common issues and diagnostic steps:
   - Check database write diagnostics and disk space.
   - Review disaster recovery logs and backup metadata.
 
-- Drift monitor not firing:
+- **Enhanced** Drift monitor not firing or generating excessive alerts:
   - Ensure enough labeled predictions and recent trades.
   - Verify regime detection and system resource metrics.
+  - Check minimum trade thresholds for strategy performance metrics.
+  - Review drift threshold configurations for accuracy, calibration, and Sharpe ratios.
+
+- **New** Strategy evolution service issues:
+  - Check `AUTO_STRATEGY_EVOLUTION_ENABLED` configuration.
+  - Review evolution service state and last cycle status.
+  - Monitor experiment generation, shadow testing, and promotion outcomes.
+  - Verify backtest data coverage and historical data availability.
+  - Check for automatic rollbacks due to post-promotion accuracy degradation.
 
 **Section sources**
 - [orchestrator.py:332-436](file://core/orchestrator.py#L332-L436)
 - [orchestrator.py:485-601](file://core/orchestrator.py#L485-L601)
 - [orchestrator.py:899-976](file://core/orchestrator.py#L899-L976)
+- [drift_monitor.py:192-278](file://monitoring/drift_monitor.py#L192-L278)
+- [evolution_service.py:87-121](file://learning/evolution_service.py#L87-L121)
 - [event_bus.py:44-115](file://core/event_bus.py#L44-L115)
 
 ## Conclusion
-The Orchestrator centralizes Black Market AI’s lifecycle, coordination, and resilience. It wires exchange clients, market scanner, intelligence engine, paper trading simulator, risk engine, learning service, strategy evolution, disaster recovery, and observability into a coherent system. Its initialization sequence, dependency injection, event-driven communication, confidence-gated autonomous execution, runtime settings, health monitoring, and shutdown guarantees make it suitable for long-running research and simulation workloads. Operators should use the health and autonomous status APIs, configure environment variables carefully, and rely on disaster recovery and event persistence for robust operation.
+The Orchestrator centralizes Black Market AI's lifecycle, coordination, and resilience. It wires exchange clients, market scanner, intelligence engine, paper trading simulator, risk engine, learning service, strategy evolution, disaster recovery, and observability into a coherent system. Its initialization sequence, dependency injection, event-driven communication, confidence-gated autonomous execution, runtime settings, enhanced health monitoring with real-time drift detection, and shutdown guarantees make it suitable for long-running research and simulation workloads. Operators should use the health and autonomous status APIs, configure environment variables carefully, rely on disaster recovery and event persistence for robust operation, and monitor the enhanced drift monitoring and autonomous strategy evolution capabilities for optimal performance.
+
+**Updated** The enhanced drift monitoring provides real-time accuracy metrics, per-strategy Sharpe ratios, and trade count integration for comprehensive performance degradation detection. The StrategyEvolutionService enables autonomous strategy parameter evolution with built-in safety mechanisms including shadow testing and automatic rollback, making the system more adaptive and self-optimizing while maintaining operational safety.

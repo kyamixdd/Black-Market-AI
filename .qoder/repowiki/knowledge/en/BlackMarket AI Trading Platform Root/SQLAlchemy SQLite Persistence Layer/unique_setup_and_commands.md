@@ -1,0 +1,1 @@
+Requires `DATABASE_URL` in `config` (consumed lazily by `get_session_maker`); depends on `core.observability.instrument_sql_engine` being importable at startup; SQLite files are auto-created under the path extracted from the URL with parent directories created on demand.

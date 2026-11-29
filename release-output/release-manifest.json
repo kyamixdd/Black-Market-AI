@@ -2,13 +2,13 @@
     "product":  "BlackMarket AI",
     "version":  "1.0.0",
     "installer":  "BlackMarket AI_1.0.0_x64-setup.exe",
-    "installerBytes":  110870138,
-    "installerSha256":  "559f9cde6a2299ad2cfd8e96dd9e69e2cbdf1bd4aa82c617b5d279ffaaa1f6b5",
+    "installerBytes":  110880347,
+    "installerSha256":  "df15064f5452b63ba74829280c85aeb3d449ff9387939687034b79bf9c7bfb96",
     "sourceCommit":  "local-uncommitted",
     "sourceBranch":  "local",
     "workflowRunId":  null,
     "workflowRunUrl":  null,
-    "generatedUtc":  "2026-11-27T16:52:27Z",
+    "generatedUtc":  "2026-11-29T19:54:11Z",
     "signatureStatus":  "NotSigned",
     "signerSubject":  null
 }

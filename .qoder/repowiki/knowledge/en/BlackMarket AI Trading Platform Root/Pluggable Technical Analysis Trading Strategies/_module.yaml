@@ -1,0 +1,9 @@
+schema_version: 1
+module_path: strategies
+title: Pluggable Technical Analysis Trading Strategies
+scope:
+    - strategies/
+source_files: []
+depends_on: []
+related_to:
+    - path: intelligence_core

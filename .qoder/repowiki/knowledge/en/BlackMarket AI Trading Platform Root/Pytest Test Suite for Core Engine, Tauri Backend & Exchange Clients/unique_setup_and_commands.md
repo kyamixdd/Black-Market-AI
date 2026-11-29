@@ -1,0 +1,1 @@
+Live exchange smoke tests (e.g. `test_exchange.py`) call public Binance endpoints and are tagged with a module-level `pytestmark = pytest.mark.live`; run them explicitly with `pytest -m live` and skip them with `pytest -m 'not live'`.

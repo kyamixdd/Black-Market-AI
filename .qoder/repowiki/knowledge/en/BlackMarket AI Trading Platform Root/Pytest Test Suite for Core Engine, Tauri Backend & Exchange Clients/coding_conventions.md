@@ -1,0 +1,5 @@
+- Async test functions are annotated with `@pytest.mark.asyncio` and drive coroutines via `await` rather than relying on event-loop fixtures.
+- Optional heavy dependencies such as FastAPI are imported lazily inside the test body via `pytest.importorskip('fastapi')` so the suite runs when those extras are absent.
+- External services and collaborators are replaced with local fakes — `SimpleNamespace` objects, `FakeWebSocket`, `FakeConnection`, and `FakeBridge` classes — instead of using a mocking library.
+- Tests that touch real network endpoints are isolated in their own files and marked with a module-level `pytestmark = pytest.mark.live` to allow selective execution.
+- Database-backed tests create an in-memory or temp-path SQLite engine (`sqlite://` or `sqlite:///tmp_path/test.db`) and call `db.init_db()` / `engine.dispose()` within the test.

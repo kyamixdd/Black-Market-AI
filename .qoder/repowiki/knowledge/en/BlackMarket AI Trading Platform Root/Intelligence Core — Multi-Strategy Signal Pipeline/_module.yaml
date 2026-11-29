@@ -1,0 +1,11 @@
+schema_version: 1
+module_path: intelligence_core
+title: Intelligence Core — Multi-Strategy Signal Pipeline
+scope:
+    - intelligence/
+source_files: []
+depends_on: []
+related_to:
+    - path: learning_ml
+    - path: market_analytics
+    - path: strategies

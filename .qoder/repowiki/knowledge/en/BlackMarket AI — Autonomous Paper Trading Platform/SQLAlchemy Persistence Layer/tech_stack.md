@@ -1,1 +1,0 @@
-SQLAlchemy ORM with declarative base; SQLite as the default dialect (WAL journal mode, foreign keys enabled, busy_timeout=30s); `sqlalchemy.dialects.sqlite.insert` for upserts; `sqlalchemy.inspect` for introspection-driven migrations.

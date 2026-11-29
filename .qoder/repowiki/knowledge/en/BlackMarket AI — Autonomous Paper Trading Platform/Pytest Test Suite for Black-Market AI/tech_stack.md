@@ -1,1 +1,0 @@
-pytest with pytest-asyncio for async tests; FastAPI `TestClient` for HTTP route verification; SQLAlchemy `create_engine` with in-memory SQLite for DB-backed tests; `types.SimpleNamespace` used as lightweight fakes for injected dependencies.

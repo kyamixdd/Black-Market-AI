@@ -17,8 +17,19 @@
 - [blackmarket-desktop/src/services/backendClient.ts](file://blackmarket-desktop/src/services/backendClient.ts)
 - [blackmarket-desktop/src/services/websocket.ts](file://blackmarket-desktop/src/services/websocket.ts)
 - [src_tauri/backend/api/websocket/manager.py](file://src_tauri/backend/api/websocket/manager.py)
+- [docs/diagrams/current-state-architecture.dot](file://docs/diagrams/current-state-architecture.dot)
 - [docs/diagrams/deployment-release-topology.dot](file://docs/diagrams/deployment-release-topology.dot)
+- [docs/diagrams/market-to-paper-trade-flow.dot](file://docs/diagrams/market-to-paper-trade-flow.dot)
+- [docs/diagrams/risk-priority-map.dot](file://docs/diagrams/risk-priority-map.dot)
 </cite>
+
+## Update Summary
+**Changes Made**   
+- Updated architecture diagrams to reflect current-state audit findings and defects
+- Added comprehensive deployment and release topology documentation
+- Enhanced market-to-paper-trade flow visualization with blocked branches
+- Integrated risk-priority mapping for security and reliability concerns
+- Updated system boundaries and technology stack decisions based on audit evidence
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -54,7 +65,7 @@ The repository separates the desktop UI, backend adapter, core engine modules, a
 - `src_tauri/backend/`: FastAPI backend, orchestration bridge, API routes, and WebSocket manager.
 - `core/`, `market/`, `exchange/`, `intelligence/`, `learning/`, `paper_trading/`, `risk/`, `monitoring/`: Python business logic.
 - `database/`: SQLite connection, models, and repositories.
-- `docs/diagrams/`: Deployment and release topology documentation.
+- `docs/diagrams/`: Comprehensive audit-based architecture diagrams showing current state, deployment topology, data flows, and risk priorities.
 
 ```mermaid
 graph TB
@@ -122,7 +133,7 @@ The system is centered around four architectural components:
 - [src_tauri/backend/bridge/orchestrator_bridge.py:25-38](file://src_tauri/backend/bridge/orchestrator_bridge.py#L25-L38)
 
 ## Architecture Overview
-The BlackMarket AI architecture separates presentation, API, orchestration, business logic, and data layers while using an event bus for internal coordination.
+The BlackMarket AI architecture separates presentation, API, orchestration, business logic, and data layers while using an event bus for internal coordination. The current system includes documented defects and audit findings that affect production readiness.
 
 ```mermaid
 graph TB
@@ -174,6 +185,8 @@ EventBus --> SQLite
 - Outbound network boundary: Public Binance REST and WebSocket streams for market data; optional Telegram Bot API for notifications.
 - Persistence boundary: SQLite database, model artifacts, backups, and logs stored under local user data directories.
 
+**Updated** Based on audit findings, the system has several critical security and reliability boundaries that need attention before production deployment.
+
 **Section sources**
 - [src_tauri/backend/main.py:70-118](file://src_tauri/backend/main.py#L70-L118)
 - [docs/diagrams/deployment-release-topology.dot:60-84](file://docs/diagrams/deployment-release-topology.dot#L60-L84)
@@ -193,6 +206,52 @@ EventBus --> SQLite
 - [config.py:82-84](file://config.py#L82-L84)
 
 ## Detailed Component Analysis
+
+### Current-State Architecture with Audit Findings
+The current architecture includes documented defects and audit findings that impact production readiness. The system shows clear separation between desktop shell, backend services, and external dependencies, but contains several critical issues.
+
+```mermaid
+graph TB
+subgraph "Desktop Process Boundary"
+Tauri["Tauri 2 / Rust shell"]
+Supervisor["Backend supervisor<br/>startup health + shutdown"]
+Backend["Bundled Python backend<br/>PyInstaller process"]
+API["FastAPI application<br/>loopback HTTP + WS + SSE"]
+end
+subgraph "Python Orchestration Engine"
+Orchestrator["Orchestrator"]
+EventBus["In-process EventBus<br/>overflow drops"]
+Scanner["Market scanner"]
+WSManager["WebSocket manager"]
+Intelligence["Intelligence core"]
+Decision["Decision engine"]
+Predictor["Predictor ensemble"]
+Simulator["Paper simulator"]
+Risk["Static + adaptive risk"]
+Learning["Live learning + trainer"]
+Monitoring["Drift + health + recovery"]
+Assistant["Local assistant"]
+Notifications["Telegram client"]
+end
+subgraph "Local Durable State"
+SQLite["SQLite<br/>25 tables, WAL, FULL sync"]
+Settings["Runtime + intelligence settings"]
+Equity["Daily equity baseline"]
+Models["Model artifacts + validation reports"]
+Logs["Logs + diagnostics + backups"]
+end
+subgraph "External Network Dependencies"
+BinanceREST["Binance public REST"]
+BinanceWS["Binance public WebSocket"]
+Telegram["Telegram Bot API"]
+end
+```
+
+**Diagram sources**
+- [docs/diagrams/current-state-architecture.dot:16-109](file://docs/diagrams/current-state-architecture.dot#L16-L109)
+
+**Section sources**
+- [docs/diagrams/current-state-architecture.dot:1-126](file://docs/diagrams/current-state-architecture.dot#L1-L126)
 
 ### Orchestrator Pattern and Lifecycle Management
 The orchestrator is the single source of truth for subsystem initialization, event subscriptions, runtime settings, autonomous decision gating, health reporting, and graceful shutdown. It constructs exchange clients, market cache, candle manager, intelligence core, simulator, risk engine, scanner, learning service, drift monitor, and disaster recovery coordinator.
@@ -408,7 +467,7 @@ API --> Frontend
 - [core/orchestrator.py:434-458](file://core/orchestrator.py#L434-L458)
 
 ### Autonomous Decision Gate and Paper Trading Flow
-Autonomous paper trading is gated by configuration, model availability, historical calibration, market data freshness, feature completeness, model prediction agreement, confidence thresholds, and risk limits.
+Autonomous paper trading is gated by configuration, model availability, historical calibration, market data freshness, feature completeness, model prediction agreement, confidence thresholds, and risk limits. The current runtime is blocked at the model confidence gate due to lack of active validated RF/XGB champion or calibrated threshold.
 
 ```mermaid
 flowchart TD
@@ -459,6 +518,8 @@ RiskCheck --> |Yes| Execute
 ### Deployment Topology for the Windows Desktop Application
 The supported production target is a Windows desktop application distributed through an NSIS installer. The Tauri executable launches a Rust backend supervisor, which spawns the bundled Python backend. The webview communicates with the loopback API over HTTP, WebSocket, and SSE. Local user data includes SQLite, settings, equity state, and model artifacts.
 
+**Updated** The deployment topology now includes comprehensive CI/CD pipeline documentation and evidence gaps identified during the audit.
+
 ```mermaid
 graph TB
 Installer["Windows NSIS Installer"]
@@ -469,6 +530,15 @@ Loopback["Loopback Trust Boundary<br/>127.0.0.1:8765"]
 Data["Local User Data<br/>SQLite + Settings + Models"]
 Binance["Binance Public REST + WebSocket"]
 Telegram["Optional Telegram Bot API"]
+CI["GitHub Actions CI/CD"]
+Tag["Push v* Tag"]
+Verify["Verify tag/version"]
+Build["Build Backend + Frontend + Rust"]
+NSIS["Windows NSIS Installer"]
+Smoke["Clean install smoke test"]
+Manifest["Checksum + provenance manifest"]
+Draft["Draft GitHub release"]
+CI --> Tag --> Verify --> Build --> NSIS --> Smoke --> Manifest --> Draft
 Installer --> App
 App --> Supervisor
 Supervisor --> Python
@@ -481,9 +551,52 @@ Python --> Telegram
 
 **Diagram sources**
 - [docs/diagrams/deployment-release-topology.dot:60-84](file://docs/diagrams/deployment-release-topology.dot#L60-L84)
+- [docs/diagrams/deployment-release-topology.dot:26-48](file://docs/diagrams/deployment-release-topology.dot#L26-L48)
 
 **Section sources**
 - [docs/diagrams/deployment-release-topology.dot:1-102](file://docs/diagrams/deployment-release-topology.dot#L1-L102)
+
+### Market-to-Paper-Trade Flow with Blocked Branches
+The market-to-paper-trade flow shows the complete path from public market ingestion through signal generation, validation, execution gates, persistent lifecycle, and learning. The current runtime is blocked at the model confidence gate, preventing any paper trades from executing.
+
+```mermaid
+flowchart TD
+Market["Public Market Ingestion"]
+Signals["Signal Generation & Validation"]
+Execution["Paper-Entry Gate (Currently Blocked)"]
+Lifecycle["Persistent Paper Lifecycle"]
+Learning["Learning & Model Governance"]
+Market --> Signals --> Execution --> Lifecycle --> Learning
+Execution -.-> Blocked["BLOCKED: No active validated RF/XGB champion"]
+```
+
+**Diagram sources**
+- [docs/diagrams/market-to-paper-trade-flow.dot:16-104](file://docs/diagrams/market-to-paper-trade-flow.dot#L16-L104)
+
+**Section sources**
+- [docs/diagrams/market-to-paper-trade-flow.dot:1-125](file://docs/diagrams/market-to-paper-trade-flow.dot#L1-L125)
+
+### Risk Priority Mapping and Security Concerns
+The risk priority map categorizes findings by severity level, from immediate release blockers (P0) to hardening improvements (P3). Critical issues include settings schema collisions, stale data handling, adaptive risk cap overwrites, inactive River candidates in live inference, and unsigned release artifacts.
+
+```mermaid
+flowchart TD
+P0["P0 - Immediate Release & Safety Blockers"]
+P1["P1 - Correctness & Reliability"]
+P2["P2 - Feature Completion & User Correctness"]
+P3["P3 - Hardening & Verification"]
+ReleaseGates["Release Gates"]
+P0 --> ReleaseGates
+P1 --> ReleaseGates
+P2 --> ReleaseGates
+P3 --> ReleaseGates
+```
+
+**Diagram sources**
+- [docs/diagrams/risk-priority-map.dot:16-112](file://docs/diagrams/risk-priority-map.dot#L16-L112)
+
+**Section sources**
+- [docs/diagrams/risk-priority-map.dot:1-124](file://docs/diagrams/risk-priority-map.dot#L1-L124)
 
 ## Dependency Analysis
 The backend depends on the orchestrator, database, event models, and route modules. The orchestrator depends on exchange clients, market analytics, intelligence, learning, paper trading, risk, monitoring, and disaster recovery. The frontend depends on the backend client and websocket service.
@@ -566,6 +679,8 @@ Key endpoints and utilities:
 
 ## Conclusion
 BlackMarket AI implements a clear separation between the Tauri desktop shell, React frontend, FastAPI backend, and Python business logic. The orchestrator coordinates subsystems through a structured EventBus, ensuring resilient event processing, persistence, and recovery. Data flows from Binance exchange streams through market analysis and intelligence into simulated paper trading, then into the user interface via REST and realtime channels. Security is enforced through loopback binding, bearer tokens, CORS, and rate limiting. Monitoring and observability are built into the backend middleware, event bus, health monitor, and database diagnostics. Disaster recovery integrates with the orchestrator to protect positions, reconnect streams, and persist critical state.
+
+**Updated** The comprehensive architecture diagrams provide detailed visibility into the current system state, including documented defects, deployment topology, data flows, and prioritized security concerns. Before production deployment, address the P0 release blockers including settings schema collisions, stale data handling, adaptive risk cap overwrites, and unsigned release artifacts. Validate the Windows installer on a clean machine, verify signing and provenance, confirm sustained exchange stream quality, and ensure backups and recovery procedures are tested.
 
 For production readiness, validate the Windows installer on a clean machine, verify signing and provenance, confirm sustained exchange stream quality, and ensure backups and recovery procedures are tested.
 

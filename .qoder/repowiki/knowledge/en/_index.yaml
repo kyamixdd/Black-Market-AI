@@ -3,11 +3,11 @@ schema_version: 1
 locale: en-US
 branch: Black-Market-AI-Beta-1.0.1
 nodes_managed: true
-exported_at: "2026-11-29T19:07:26Z"
+exported_at: "2026-11-29T19:49:27Z"
 modules:
     "":
-        dir_name: BlackMarket AI — Autonomous Paper Trading Platform
-        title: BlackMarket AI — Autonomous Paper Trading Platform
+        dir_name: BlackMarket AI Trading Platform Root
+        title: BlackMarket AI Trading Platform Root
         scope:
             - README.md
             - SECURITY.md
@@ -68,6 +68,7 @@ modules:
         children: []
         depends_on: []
         related_to:
+            - path: blackmarket_web
             - path: core_engine
             - path: scripts_build
             - path: tests
@@ -80,10 +81,11 @@ modules:
         children: []
         depends_on: []
         related_to:
+            - path: blackmarket_desktop
             - path: core_engine
     core_engine:
-        dir_name: Trading Engine Core & Runtime Orchestration
-        title: Trading Engine Core & Runtime Orchestration
+        dir_name: Core Application Orchestrator & Event Runtime
+        title: Core Application Orchestrator & Event Runtime
         scope:
             - core/
         source_files: []
@@ -93,17 +95,18 @@ modules:
             - path: blackmarket_desktop
             - path: blackmarket_web
     database_layer:
-        dir_name: SQLAlchemy Persistence Layer
-        title: SQLAlchemy Persistence Layer
+        dir_name: SQLAlchemy SQLite Persistence Layer
+        title: SQLAlchemy SQLite Persistence Layer
         scope:
             - database/
         source_files: []
         children: []
         depends_on: []
-        related_to: []
+        related_to:
+            - path: paper_trading
     docs:
-        dir_name: Project Documentation, Audit Reports & Superpowers Planning
-        title: Project Documentation, Audit Reports & Superpowers Planning
+        dir_name: Project Documentation, Audit Reports & Agentic Planning Artifacts
+        title: Project Documentation, Audit Reports & Agentic Planning Artifacts
         scope:
             - docs/
         source_files: []
@@ -111,58 +114,58 @@ modules:
         depends_on: []
         related_to: []
     exchange_client:
-        dir_name: Binance Exchange Client Layer
-        title: Binance Exchange Client Layer
+        dir_name: Binance Public Exchange Client
+        title: Binance Public Exchange Client
         scope:
             - exchange/
         source_files: []
         children: []
         depends_on: []
         related_to:
-            - path: market_analytics
+            - path: paper_trading
     intelligence_core:
-        dir_name: Signal Intelligence & Decision Pipeline
-        title: Signal Intelligence & Decision Pipeline
+        dir_name: Intelligence Core — Multi-Strategy Signal Pipeline
+        title: Intelligence Core — Multi-Strategy Signal Pipeline
         scope:
             - intelligence/
         source_files: []
         children: []
         depends_on: []
         related_to:
+            - path: learning_ml
             - path: market_analytics
-            - path: paper_trading
             - path: strategies
     learning_ml:
-        dir_name: Local Adaptive ML & Strategy Evolution Engine
-        title: Local Adaptive ML & Strategy Evolution Engine
+        dir_name: Adaptive ML Pipeline & Strategy Evolution Engine
+        title: Adaptive ML Pipeline & Strategy Evolution Engine
         scope:
             - learning/
         source_files: []
         children: []
         depends_on: []
         related_to:
-            - path: strategies
+            - path: intelligence_core
     market_analytics:
-        dir_name: Market Data Pipeline & Technical Analysis
-        title: Market Data Pipeline & Technical Analysis
+        dir_name: Market Data Ingestion & Technical Regime Analysis
+        title: Market Data Ingestion & Technical Regime Analysis
         scope:
             - market/
         source_files: []
         children: []
         depends_on: []
         related_to:
-            - path: exchange_client
             - path: intelligence_core
     paper_trading:
-        dir_name: Paper Trading Simulator
-        title: Paper Trading Simulator
+        dir_name: Paper Trading Simulator Engine
+        title: Paper Trading Simulator Engine
         scope:
             - paper_trading/
         source_files: []
         children: []
         depends_on: []
         related_to:
-            - path: intelligence_core
+            - path: database_layer
+            - path: exchange_client
     scripts_build:
         dir_name: Build, Packaging & Release Automation Scripts
         title: Build, Packaging & Release Automation Scripts
@@ -175,8 +178,8 @@ modules:
         related_to:
             - path: blackmarket_desktop
     strategies:
-        dir_name: Trading Signal Strategies
-        title: Trading Signal Strategies
+        dir_name: Pluggable Technical Analysis Trading Strategies
+        title: Pluggable Technical Analysis Trading Strategies
         scope:
             - strategies/
         source_files: []
@@ -184,10 +187,9 @@ modules:
         depends_on: []
         related_to:
             - path: intelligence_core
-            - path: learning_ml
     tests:
-        dir_name: Pytest Test Suite for Black-Market AI
-        title: Pytest Test Suite for Black-Market AI
+        dir_name: Pytest Test Suite for Core Engine, Tauri Backend & Exchange Clients
+        title: Pytest Test Suite for Core Engine, Tauri Backend & Exchange Clients
         scope:
             - tests/
         source_files: []

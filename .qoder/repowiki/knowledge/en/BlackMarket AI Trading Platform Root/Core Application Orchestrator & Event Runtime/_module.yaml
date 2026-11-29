@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: core_engine
+title: Core Application Orchestrator & Event Runtime
+scope:
+    - core/
+source_files: []
+depends_on: []
+related_to:
+    - path: blackmarket_desktop
+    - path: blackmarket_web

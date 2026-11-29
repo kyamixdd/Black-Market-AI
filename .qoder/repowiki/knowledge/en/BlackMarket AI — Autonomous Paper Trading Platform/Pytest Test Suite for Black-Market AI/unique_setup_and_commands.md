@@ -1,1 +1,0 @@
-Live exchange smoke tests (e.g. `test_exchange.py`) require real network access to Binance endpoints and are tagged with `pytest.mark.live`; run them explicitly with `pytest -m live` and skip them with `pytest -m 'not live'`.

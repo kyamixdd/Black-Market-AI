@@ -1,1 +1,0 @@
-The module expects a `DATABASE_URL` in `config` (read lazily by `get_session_maker`) and depends on `core.observability.instrument_sql_engine` being available at import time; SQLite files are auto-created under the path extracted from the URL, with parent directories created on demand.

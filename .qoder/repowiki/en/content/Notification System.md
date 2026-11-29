@@ -7,7 +7,16 @@
 - [config.py](file://config.py)
 - [TELEGRAM_SETUP.md](file://docs/TELEGRAM_SETUP.md)
 - [test_phase7_dashboard_telegram.py](file://tests/test_phase7_dashboard_telegram.py)
+- [evolution_service.py](file://learning/evolution_service.py)
 </cite>
+
+## Update Summary
+**Changes Made**   
+- Enhanced Telegram client with improved delivery awareness and connection state tracking
+- Added robust message deduplication system with configurable time-to-live (TTL)
+- Integrated evolution status tracking via `/evolution` command for strategy evolution monitoring
+- Improved error handling and connection state management throughout the notification pipeline
+- Enhanced command interface with comprehensive evolution status reporting
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -22,21 +31,22 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document explains the notification system that delivers alerts and updates through Telegram. It covers the Telegram client implementation, bot setup, message formatting, channel/group management, event-driven notification triggers for trading events, system alerts, and operational notifications, as well as configuration, security, customization, and failure handling.
+This document explains the notification system that delivers alerts and updates through Telegram. It covers the enhanced Telegram client implementation with improved delivery awareness, advanced deduplication mechanisms, and comprehensive evolution status tracking capabilities. The system provides bot setup guidance, message formatting options, channel/group management, event-driven notification triggers for trading events, system alerts, operational notifications, and integration with the strategy evolution engine.
 
 The system is intentionally paper-trading focused: all autonomous execution is simulation-only, and Telegram commands cannot enable real-money trading.
 
 ## Project Structure
-The notification feature lives primarily under `notifications/`, with integration points in the core orchestrator and environment configuration.
+The notification feature lives primarily under `notifications/`, with integration points in the core orchestrator, learning services, and environment configuration.
 
 ```mermaid
 graph TB
 subgraph "Backend"
-Orchestrator["Orchestrator<br/>Event handlers"]
+Orchestrator["Orchestrator<br/>Event handlers + Command processing"]
 Config["Configuration<br/>Environment variables"]
+EvolutionService["Strategy Evolution Service<br/>Status tracking"]
 end
 subgraph "Notifications"
-TelegramClient["TelegramClient<br/>Deduplication + templates"]
+TelegramClient["Enhanced TelegramClient<br/>Delivery awareness + Deduplication + Templates"]
 end
 subgraph "External"
 TelegramAPI["Telegram Bot API"]
@@ -45,12 +55,14 @@ Orchestrator --> TelegramClient
 TelegramClient --> TelegramAPI
 Orchestrator --> Config
 TelegramClient --> Config
+Orchestrator --> EvolutionService
 ```
 
 **Diagram sources**
 - [orchestrator.py:48-95](file://core/orchestrator.py#L48-L95)
-- [telegram_client.py:10-28](file://notifications/telegram_client.py#L10-L28)
+- [telegram_client.py:15-28](file://notifications/telegram_client.py#L15-L28)
 - [config.py:83-86](file://config.py#L83-L86)
+- [evolution_service.py:392-402](file://learning/evolution_service.py#L392-L402)
 
 **Section sources**
 - [telegram_client.py:1-28](file://notifications/telegram_client.py#L1-L28)
@@ -58,14 +70,15 @@ TelegramClient --> Config
 - [config.py:83-86](file://config.py#L83-L86)
 
 ## Core Components
-- TelegramClient: Encapsulates connection lifecycle, command polling, deduplication, message formatting, and delivery.
-- Orchestrator: Subscribes to internal events and enqueues Telegram notifications based on trading, risk, learning, and health events.
-- Configuration: Provides environment-driven flags and secrets for enabling Telegram and supplying credentials.
+- **Enhanced TelegramClient**: Provides improved delivery awareness, robust connection state tracking, advanced message deduplication with configurable TTL, command polling with offset management, and comprehensive message formatting.
+- **Orchestrator**: Subscribes to internal events, routes them to Telegram via bounded queues, handles command processing including evolution status queries, and applies runtime preference filters.
+- **Strategy Evolution Service**: Tracks experiment lifecycle, parameter changes, and provides status summaries accessible via Telegram commands.
+- **Configuration**: Provides environment-driven flags and secrets for enabling Telegram and supplying credentials.
 
 Key responsibilities:
-- TelegramClient handles token validation, chat authorization, HTML message formatting, duplicate suppression, and error state tracking.
-- Orchestrator maps business events to notification methods and applies runtime preference filters.
-- Configuration centralizes environment variables such as `TELEGRAM_ENABLED`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_CHAT_ID`.
+- **TelegramClient** handles token validation, chat authorization, HTML message formatting, intelligent duplicate suppression with 5-minute TTL, connection state tracking, and error recovery without leaking secrets.
+- **Orchestrator** maps business events to notification methods, processes Telegram commands including evolution status queries, and applies runtime preference filters.
+- **Configuration** centralizes environment variables such as `TELEGRAM_ENABLED`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_CHAT_ID`.
 
 **Section sources**
 - [telegram_client.py:15-58](file://notifications/telegram_client.py#L15-L58)
@@ -73,7 +86,7 @@ Key responsibilities:
 - [config.py:83-86](file://config.py#L83-L86)
 
 ## Architecture Overview
-The notification flow is event-driven:
+The enhanced notification flow features improved delivery awareness and deduplication:
 
 ```mermaid
 sequenceDiagram
@@ -82,15 +95,18 @@ participant Bus as "EventBus"
 participant Orchestrator as "Orchestrator"
 participant Queue as "Telegram Queue"
 participant Worker as "Telegram Worker Task"
-participant Client as "TelegramClient"
+participant Client as "Enhanced TelegramClient"
 participant API as "Telegram Bot API"
 Engine->>Bus : Emit event (signal, position, risk, model, health)
 Bus-->>Orchestrator : Event handler invoked
 Orchestrator->>Queue : Enqueue notification factory
 Queue-->>Worker : Dequeue factory
 Worker->>Client : Call specific send_* method
+Client->>Client : Check deduplication (5min TTL)
+Client->>Client : Verify connection state
 Client->>API : Send formatted message
 API-->>Client : Delivery result
+Client->>Client : Update connection state
 Client-->>Worker : Boolean result
 Worker-->>Queue : Mark task done
 ```
@@ -98,23 +114,23 @@ Worker-->>Queue : Mark task done
 **Diagram sources**
 - [orchestrator.py:438-462](file://core/orchestrator.py#L438-L462)
 - [orchestrator.py:742-776](file://core/orchestrator.py#L742-L776)
-- [telegram_client.py:129-151](file://notifications/telegram_client.py#L129-L151)
+- [telegram_client.py:113-151](file://notifications/telegram_client.py#L113-L151)
 
 ## Detailed Component Analysis
 
-### TelegramClient
-The Telegram client provides:
-- Lazy bot initialization and connection testing.
-- Command polling restricted to a configured chat ID.
-- Message deduplication within a time window.
-- Rich HTML-formatted messages for different notification types.
-- Robust error state tracking without leaking secrets.
+### Enhanced TelegramClient
+The enhanced Telegram client provides:
+- **Improved Delivery Awareness**: Connection state tracking with automatic recovery and error state management.
+- **Advanced Deduplication**: Hash-based message deduplication with configurable 5-minute TTL window.
+- **Robust Command Polling**: Offset-based update processing to prevent duplicate command handling.
+- **Rich Message Formatting**: Comprehensive HTML-formatted messages for different notification types.
+- **Connection State Management**: Automatic connection testing, error tracking, and recovery mechanisms.
 
 Important behaviors:
-- `_ensure_bot` lazily creates the bot instance and tests connectivity.
-- `poll_commands` only processes messages from the authorized chat and forwards commands to an external handler.
-- `send_message` suppresses duplicates unless forced and logs errors without exposing tokens.
-- Dedicated methods format trading signals, positions, P&L, risk warnings, learning reports, system errors, connection status, early warnings, daily summaries, and autonomous decisions.
+- `_ensure_bot` lazily creates the bot instance with connection testing and state tracking.
+- `poll_commands` uses offset-based processing to avoid duplicate command handling and validates chat authorization.
+- `send_message` implements sophisticated deduplication with MD5 hashing and TTL-based cleanup, plus connection state verification.
+- Dedicated methods format trading signals, positions, P&L, risk warnings, learning reports, system errors, connection status, early warnings, daily summaries, autonomous decisions, and evolution status.
 
 ```mermaid
 classDiagram
@@ -162,7 +178,7 @@ class TelegramClient {
 - [telegram_client.py:153-379](file://notifications/telegram_client.py#L153-L379)
 
 ### Orchestrator Integration
-The orchestrator subscribes to events and routes them to Telegram via a bounded queue and worker task.
+The orchestrator subscribes to events and routes them to Telegram via a bounded queue and worker task, with enhanced command processing including evolution status tracking.
 
 Event-to-notification mapping:
 - Signal validated/rejected/expired → decision or signal update notifications.
@@ -180,9 +196,9 @@ Queueing and worker:
 - A dedicated worker task consumes the queue and calls the appropriate TelegramClient method.
 - If the queue is full, the oldest item is dropped and a warning is logged.
 
-Command handling:
+Enhanced command handling:
 - The orchestrator exposes commands like `/help`, `/pause`, `/resume`, `/status`, `/positions`, `/balance`, `/performance`, `/learning`, and `/evolution`.
-- Commands modify runtime settings or return live engine information.
+- Commands modify runtime settings or return live engine information including evolution status.
 
 ```mermaid
 flowchart TD
@@ -193,7 +209,12 @@ CheckPref --> |No| Skip
 CheckPref --> |Yes| Enqueue["Enqueue notification factory"]
 Enqueue --> Worker["Telegram worker task"]
 Worker --> Send["TelegramClient.send_*"]
-Send --> Result{"Delivery success?"}
+Send --> DedupCheck{"Deduplication check"}
+DedupCheck --> |Duplicate| Suppress["Suppress message"]
+DedupCheck --> |Unique| ConnectCheck{"Connection OK?"}
+ConnectCheck --> |No| Retry["Update connection state"]
+ConnectCheck --> |Yes| Deliver["Deliver to Telegram"]
+Deliver --> Result{"Delivery success?"}
 Result --> |Yes| Done(["Done"])
 Result --> |No| LogError["Log error and update connection state"]
 LogError --> Done
@@ -223,7 +244,7 @@ Environment variables:
 Setup steps:
 1. Create a bot with BotFather and copy its token.
 2. Start a private chat with the bot and obtain your chat ID.
-3. Add the environment variables to the backend’s private environment.
+3. Add the environment variables to the backend's private environment.
 4. Restart the application so it reloads private environment settings.
 5. Use the UI to enable Telegram and choose notification categories.
 6. Confirm readiness by checking the Telegram status in the Autonomous dashboard.
@@ -256,7 +277,7 @@ Notification types and their purpose:
 Customization options:
 - Runtime settings include category-level toggles for decisions, executions, risk, and learning notifications.
 - Messages use HTML formatting and emojis for readability.
-- Deduplication prevents repeated identical messages within a configurable TTL.
+- Advanced deduplication prevents repeated identical messages within a configurable 5-minute TTL window.
 
 Recipient management:
 - All messages are sent to the configured chat ID.
@@ -291,7 +312,7 @@ Preference filtering ensures only enabled categories generate notifications.
 - [orchestrator.py:1057-1082](file://core/orchestrator.py#L1057-L1082)
 - [orchestrator.py:1175-1188](file://core/orchestrator.py#L1175-L1188)
 
-### Command Interface
+### Enhanced Command Interface
 Supported commands:
 - `/help`: Lists available commands and confirms paper-only mode.
 - `/pause`: Disables new autonomous entries while keeping monitoring active.
@@ -301,7 +322,7 @@ Supported commands:
 - `/balance`: Shows spot/futures balances and total equity.
 - `/performance`: Summarizes closed trades, realized P&L, and win rate.
 - `/learning`: Reports learning state, cycle status, bootstrap samples, online updates, and last validation.
-- `/evolution`: Reports strategy evolution state and experiment metadata.
+- `/evolution`: Reports strategy evolution state, current experiment, live parameters, and experiment lifecycle metrics (generated, promoted, rejected, rolled back).
 
 Authorization:
 - Commands are processed only when received from the configured chat ID.
@@ -324,8 +345,8 @@ Authorization:
 ### Rate Limiting and API Restrictions
 - The client uses the official Telegram Bot API through the Python Telegram library.
 - The client does not implement custom per-message rate limiting; it relies on the underlying HTTP client behavior and retries gracefully on failures.
-- Deduplication reduces redundant messages but does not replace API rate limits.
-- Operational best practice: avoid sending high-frequency identical messages and rely on the built-in deduplication window.
+- Advanced deduplication reduces redundant messages but does not replace API rate limits.
+- Operational best practice: avoid sending high-frequency identical messages and rely on the built-in 5-minute deduplication window.
 
 [No sources needed since this section provides general guidance]
 
@@ -333,6 +354,7 @@ Authorization:
 The notification system depends on:
 - Configuration module for environment variables.
 - Orchestrator for event subscription and notification routing.
+- Strategy evolution service for evolution status tracking.
 - Telegram library for API access.
 - Tests for verifying behavior and command filtering.
 
@@ -341,6 +363,7 @@ graph LR
 Config["config.py"] --> TelegramClient["notifications/telegram_client.py"]
 Orchestrator["core/orchestrator.py"] --> TelegramClient
 Orchestrator --> Config
+EvolutionService["learning/evolution_service.py"] --> Orchestrator
 Tests["tests/test_phase7_dashboard_telegram.py"] --> TelegramClient
 ```
 
@@ -348,25 +371,29 @@ Tests["tests/test_phase7_dashboard_telegram.py"] --> TelegramClient
 - [config.py:83-86](file://config.py#L83-L86)
 - [telegram_client.py:10-28](file://notifications/telegram_client.py#L10-L28)
 - [orchestrator.py:48-95](file://core/orchestrator.py#L48-L95)
+- [evolution_service.py:392-402](file://learning/evolution_service.py#L392-L402)
 - [test_phase7_dashboard_telegram.py:77-99](file://tests/test_phase7_dashboard_telegram.py#L77-L99)
 
 **Section sources**
 - [config.py:83-86](file://config.py#L83-L86)
 - [telegram_client.py:10-28](file://notifications/telegram_client.py#L10-L28)
 - [orchestrator.py:48-95](file://core/orchestrator.py#L48-L95)
+- [evolution_service.py:392-402](file://learning/evolution_service.py#L392-L402)
 - [test_phase7_dashboard_telegram.py:77-99](file://tests/test_phase7_dashboard_telegram.py#L77-L99)
 
 ## Performance Considerations
 - Asynchronous queue decouples event processing from network I/O.
 - Worker task serializes Telegram sends to avoid concurrent API bursts.
-- Deduplication reduces unnecessary API calls for repeated messages.
+- Advanced deduplication with 5-minute TTL reduces unnecessary API calls for repeated messages.
 - Queue overflow drops the oldest notification and logs a warning to prevent memory growth.
 - Connection state is updated on failures to avoid repeated attempts until recovery.
+- Command polling uses offset-based processing to prevent duplicate command handling.
 
 Recommendations:
 - Keep message content concise to reduce payload size.
 - Avoid excessive command polling frequency; the client already polls with timeouts.
 - Monitor logs for queue-full warnings and adjust workload accordingly.
+- Leverage the built-in deduplication to minimize redundant notifications.
 
 [No sources needed since this section provides general guidance]
 
@@ -385,12 +412,16 @@ Common issues and resolutions:
   - Check runtime settings for category toggles (`decisions`, `executions`, `risk`, `learning`).
   - Inspect logs for connection errors or queue-full warnings.
 - Duplicate suppression:
-  - Identical messages within the deduplication window are suppressed; use unique content or force-send where appropriate.
+  - Identical messages within the 5-minute deduplication window are suppressed; use unique content or force-send where appropriate.
+- Evolution status not updating:
+  - Verify that strategy evolution is enabled in the configuration.
+  - Check evolution service status via `/evolution` command.
 
 Operational checks:
 - Use the Telegram test endpoint to validate connectivity.
-- Review the orchestrator’s autonomous status for readiness reasons.
+- Review the orchestrator's autonomous status for readiness reasons.
 - Validate command responses for pause/resume and status queries.
+- Monitor connection state through the status endpoint.
 
 **Section sources**
 - [telegram_client.py:60-76](file://notifications/telegram_client.py#L60-L76)
@@ -400,7 +431,7 @@ Operational checks:
 - [test_phase7_dashboard_telegram.py:77-99](file://tests/test_phase7_dashboard_telegram.py#L77-L99)
 
 ## Conclusion
-The notification system integrates Telegram into BlackMarket AI’s event-driven architecture. It provides secure, categorized, and formatted alerts for trading signals, positions, risk conditions, learning outcomes, and system health. Configuration is environment-based, commands are restricted to an authorized chat, and delivery is resilient through asynchronous queueing and deduplication. All autonomous execution remains simulation-only, ensuring safe operation during development and paper trading.
+The enhanced notification system integrates Telegram into BlackMarket AI's event-driven architecture with improved delivery awareness, advanced deduplication mechanisms, and comprehensive evolution status tracking. It provides secure, categorized, and formatted alerts for trading signals, positions, risk conditions, learning outcomes, system health, and strategy evolution progress. Configuration is environment-based, commands are restricted to an authorized chat, and delivery is resilient through asynchronous queueing, sophisticated deduplication, and connection state management. All autonomous execution remains simulation-only, ensuring safe operation during development and paper trading.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
@@ -422,8 +453,11 @@ The notification system integrates Telegram into BlackMarket AI’s event-driven
   - Connection state is updated, errors are logged without secrets, and subsequent attempts retry automatically.
 - Managing notification preferences:
   - Toggle categories via runtime settings to control decisions, executions, risk, and learning notifications.
+- Monitoring evolution status:
+  - Use `/evolution` command to track strategy evolution progress, experiment lifecycle, and parameter changes.
 
 **Section sources**
 - [telegram_client.py:168-209](file://notifications/telegram_client.py#L168-L209)
 - [telegram_client.py:129-151](file://notifications/telegram_client.py#L129-L151)
 - [orchestrator.py:739-740](file://core/orchestrator.py#L739-L740)
+- [orchestrator.py:1143-1152](file://core/orchestrator.py#L1143-L1152)

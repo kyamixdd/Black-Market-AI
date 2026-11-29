@@ -1,0 +1,1 @@
+Repository documentation covering audit reports, release/readiness guides, Graphviz architecture diagrams, and superpowers-driven desktop autonomous beta plans and design specs.

@@ -1,9 +1,0 @@
-schema_version: 1
-module_path: learning_ml
-title: Local Adaptive ML & Strategy Evolution Engine
-scope:
-    - learning/
-source_files: []
-depends_on: []
-related_to:
-    - path: strategies

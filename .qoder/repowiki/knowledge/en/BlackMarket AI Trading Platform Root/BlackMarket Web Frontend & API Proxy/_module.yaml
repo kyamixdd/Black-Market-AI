@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: blackmarket_web
+title: BlackMarket Web Frontend & API Proxy
+scope:
+    - blackmarket-web/
+source_files: []
+depends_on: []
+related_to:
+    - path: blackmarket_desktop
+    - path: core_engine

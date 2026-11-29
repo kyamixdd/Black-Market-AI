@@ -1,0 +1,1 @@
+Artifact persistence uses atomic `.tmp` rename so `Predictor._load_latest()` never sees a half-written file; model versions are stored as `rf_{version}.pkl` / `xgb_{version}.json` / `scaler_{version}.pkl` under `MODELS_DIR` and verified via SHA-256 digest before promotion.

@@ -1,0 +1,1 @@
+Scanner runtime behavior is controlled by config constants imported at construction time: `SCAN_ALL_ELIGIBLE_SYMBOLS`, `SPOT_ENABLED`, `USDM_FUTURES_ENABLED`, `TIMEFRAMES`, `SCANNER_ANALYSIS_BATCH_SIZE`, `SCANNER_STREAM_SYMBOL_LIMIT`, `MAX_CONCURRENT_SCANS` — these must be set in the project's `config` module before instantiating `Scanner`.

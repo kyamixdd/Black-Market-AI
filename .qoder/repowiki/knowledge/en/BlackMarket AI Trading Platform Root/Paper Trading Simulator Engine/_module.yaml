@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: paper_trading
+title: Paper Trading Simulator Engine
+scope:
+    - paper_trading/
+source_files: []
+depends_on: []
+related_to:
+    - path: database_layer
+    - path: exchange_client

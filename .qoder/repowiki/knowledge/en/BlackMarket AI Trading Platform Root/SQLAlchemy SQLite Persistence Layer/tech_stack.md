@@ -1,0 +1,1 @@
+SQLAlchemy ORM with `DeclarativeBase`; SQLite dialect with WAL journal mode, foreign keys enabled, busy_timeout=30s; `sqlalchemy.dialects.sqlite.insert` for idempotent upserts on composite primary keys; `sqlalchemy.inspect` for introspection-driven migrations.

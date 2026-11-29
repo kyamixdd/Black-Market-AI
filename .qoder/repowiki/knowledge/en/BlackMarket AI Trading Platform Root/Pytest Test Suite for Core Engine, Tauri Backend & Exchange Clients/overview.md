@@ -1,0 +1,1 @@
+Pytest-based unit, integration, and smoke tests covering the core engine, Tauri FastAPI backend, assistant subsystem, exchange clients, learning pipeline, and desktop settings.

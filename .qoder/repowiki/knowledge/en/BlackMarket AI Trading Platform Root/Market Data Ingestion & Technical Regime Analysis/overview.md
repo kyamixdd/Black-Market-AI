@@ -1,0 +1,1 @@
+Ingests spot/futures tickers and candles, maintains validated OHLCV caches, and runs deterministic technical/regime analysis that feeds the strategy intelligence layer.

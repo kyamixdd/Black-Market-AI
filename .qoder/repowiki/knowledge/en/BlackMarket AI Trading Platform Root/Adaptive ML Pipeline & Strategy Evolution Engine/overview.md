@@ -1,0 +1,1 @@
+End-to-end learning pipeline that builds features, trains RF/XGBoost/River models with purged walk-forward validation, promotes champions via strict gates, and evolves strategy parameters under immutable safety boundaries.

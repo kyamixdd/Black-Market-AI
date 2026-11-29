@@ -1,0 +1,5 @@
+- Every public class uses `from __future__ import annotations` so type hints referencing other module classes stay forward-compatible without circular imports.
+- All logging goes through a module-level `logger = logging.getLogger(__name__)` and long-running operations are wrapped with `time.perf_counter()` timing plus a `log_event(...)` call reporting outcome, duration_ms, and counts.
+- Signal dicts are treated as untyped payloads accessed via `.get(key, default)` rather than named attributes, with defensive defaults for missing fields (e.g. `regime=UNKNOWN`, `take_profit=[0]`).
+- Validation functions return a `(bool, reason_string)` tuple instead of raising exceptions, letting callers decide whether to reject or continue processing.
+- Adaptive parameters (strategy weights, regime multipliers, confidence bonuses) are declared as module-level or class-level dictionaries with explicit caps/bounds applied during mutation.

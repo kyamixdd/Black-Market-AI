@@ -1,1 +1,0 @@
-Graphviz DOT for architecture/deployment/risk diagrams; Markdown + embedded Python dataclass snippets for the superpowers plan/spec contract definitions.

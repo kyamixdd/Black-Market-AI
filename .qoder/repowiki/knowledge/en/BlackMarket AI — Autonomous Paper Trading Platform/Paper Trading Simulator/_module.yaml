@@ -1,9 +1,0 @@
-schema_version: 1
-module_path: paper_trading
-title: Paper Trading Simulator
-scope:
-    - paper_trading/
-source_files: []
-depends_on: []
-related_to:
-    - path: intelligence_core

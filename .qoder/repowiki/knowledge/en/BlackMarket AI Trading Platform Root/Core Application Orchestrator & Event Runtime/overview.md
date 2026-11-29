@@ -1,0 +1,1 @@
+Central runtime that assembles exchange, market-data, intelligence, paper-trading, risk, learning and notification subsystems around an asyncio event bus with scheduling, health monitoring, disaster recovery and runtime settings.

@@ -1,1 +1,0 @@
-scikit-learn RandomForestClassifier, XGBoost XGBClassifier, River HoeffdingTreeClassifier for online learning, joblib for serialization, numpy/pandas for arrays, SQLAlchemy-backed `Repository` for model registry, and `config` constants driving thresholds (MIN_VALIDATION_F1, MODEL_RETRAIN_MIN_DAYS, etc.).

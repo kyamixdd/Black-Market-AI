@@ -1,0 +1,1 @@
+aiohttp for async HTTP with bounded TCP connectors; websockets for streaming; custom token-bucket rate limiter implemented in-process rather than via an external library.

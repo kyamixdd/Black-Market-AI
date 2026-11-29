@@ -16,7 +16,23 @@
 - [main.rs](file://blackmarket-desktop/src-tauri/src/main.rs)
 - [lib.rs](file://blackmarket-desktop/src-tauri/src/lib.rs)
 - [backend.rs](file://blackmarket-desktop/src-tauri/src/backend.rs)
+- [autonomous.py](file://src_tauri/backend/api/routes/autonomous.py)
+- [config.py](file://config.py)
+- [orchestrator.py](file://core/orchestrator.py)
+- [simulator.py](file://paper_trading/simulator.py)
+- [risk_manager.py](file://paper_trading/risk_manager.py)
+- [2026-11-28-desktop-autonomous-beta-design.md](file://docs/superpowers/specs/2026-11-28-desktop-autonomous-beta-design.md)
+- [2026-11-28-desktop-autonomous-beta.md](file://docs/superpowers/plans/2026-11-28-desktop-autonomous-beta.md)
 </cite>
+
+## Update Summary
+**Changes Made**
+- Updated the introduction and architecture overview to reflect the desktop autonomous beta implementation with paper-trading-only execution.
+- Added documentation for the new Autonomous panel, backend routes, and safety constraints.
+- Updated the service layer and API endpoint sections to include autonomous status, decisions, control, and Telegram endpoints.
+- Added model validation requirements, readiness reasons, and fail-closed behavior.
+- Enhanced troubleshooting guidance for autonomous entry blocks and model validation failures.
+- Updated diagrams to show the autonomous control flow and safety gates.
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -31,15 +47,16 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-Black Market AI Desktop is a Tauri-based desktop application with a React and TypeScript dashboard. The frontend renders a panel-based trading analytics interface, while the Rust Tauri shell manages a local Python backend process, window lifecycle, system tray behavior, and native OS integration. The application uses paper trading only, communicates with a local FastAPI backend over loopback, and exposes authenticated REST endpoints plus an authenticated WebSocket event stream for live market, portfolio, risk, signal, and learning updates.
+Black Market AI Desktop is a Tauri-based desktop application with a React and TypeScript dashboard. The frontend renders a panel-based trading analytics interface, while the Rust Tauri shell manages a local Python backend process, window lifecycle, system tray behavior, and native OS integration. The application implements a desktop autonomous beta that enforces paper-trading-only execution, comprehensive safety constraints, model validation requirements, and enhanced Tauri backend API routes. It communicates with a local FastAPI backend over loopback and exposes authenticated REST endpoints plus an authenticated WebSocket event stream for live market, portfolio, risk, signal, learning, activity, diagnostics, settings, and autonomous engine updates.
 
 The documentation explains:
 - Tauri shell architecture, Rust backend supervisor, process management, and native capabilities.
 - React component hierarchy, state flow, and UI structure.
 - Service layer for API requests, WebSocket connection handling, and local authentication.
-- Panel-based dashboard screens including market charts, portfolio, risk, signals, learning, activity, diagnostics, and settings.
+- Panel-based dashboard screens including market charts, portfolio, risk, signals, learning, activity, diagnostics, settings, and the new Autonomous panel.
 - Styling approach using TailwindCSS, responsive layout patterns, and accessibility considerations.
 - Desktop-specific features such as window controls, system tray, single-instance behavior, and log access.
+- Autonomous paper-trading enforcement, model validation gates, readiness checks, and fail-closed behavior.
 - Guidelines for extending the UI with new panels or components.
 
 ## Project Structure
@@ -93,7 +110,7 @@ The application has two major layers:
 - Frontend layer:
   - Entry point wraps the app in React Strict Mode and a Profiler that records render durations into the frontend diagnostic buffer.
   - `App.tsx` owns global dashboard state, startup checks, WebSocket lifecycle, screen navigation, data refresh scheduling, assistant interaction, and desktop window actions.
-  - `DashboardScreens.tsx` defines workspace types and renders feature screens such as Markets, Signals, Portfolio, Positions, Trade History, Intelligence, Learning, Risk Management, Activity, Diagnostics, and Settings.
+  - `DashboardScreens.tsx` defines workspace types and renders feature screens such as Markets, Signals, Portfolio, Positions, Trade History, Intelligence, Learning, Autonomous, Strategy Lab, Community Library, Risk Management, Activity, Diagnostics, and Settings.
   - `LiveMarketChart.tsx` renders candlesticks, volume, and optional SMA/EMA indicators using Lightweight Charts.
   - Services provide HTTP client behavior, WebSocket/SSE transport selection, local token management, and diagnostic recording.
 
@@ -105,7 +122,7 @@ The application has two major layers:
 Key responsibilities:
 - Startup orchestration: health probing, database readiness, authenticated API check, and WebSocket initialization.
 - Real-time updates: channel subscriptions for market, price, signal, portfolio, position, risk, system events, and learning updates.
-- Data fetching: REST calls for markets, candles, portfolio, risk, signals, learning, activity, intelligence, and settings.
+- Data fetching: REST calls for markets, candles, portfolio, risk, signals, learning, activity, intelligence, settings, and autonomous status.
 - Diagnostics: request metrics, frontend trace buffer, backend log tail, and React render profiling.
 
 **Section sources**
@@ -120,7 +137,7 @@ Key responsibilities:
 - [backend.rs:68-137](file://blackmarket-desktop/src-tauri/src/backend.rs#L68-L137)
 
 ## Architecture Overview
-The runtime architecture connects the React dashboard to a local Python backend through Tauri-managed processes and authenticated transports.
+The runtime architecture connects the React dashboard to a local Python backend through Tauri-managed processes and authenticated transports. The autonomous beta enforces paper-trading-only execution, validates models before allowing entries, and surfaces readiness reasons when autonomous trading is blocked.
 
 ```mermaid
 sequenceDiagram
@@ -131,6 +148,8 @@ participant WS as "WebSocket Service<br/>websocket.ts"
 participant Tauri as "Tauri Commands<br/>lib.rs"
 participant Supervisor as "Backend Supervisor<br/>backend.rs"
 participant Backend as "Local Python Backend<br/>127.0.0.1 : 8765"
+participant Autonomous as "Autonomous Routes<br/>autonomous.py"
+participant Orchestrator as "Orchestrator<br/>orchestrator.py"
 User->>React : Open Black Market AI Desktop
 React->>Tauri : Invoke backend_startup_status()
 Tauri->>Supervisor : status()
@@ -146,6 +165,18 @@ Backend-->>WS : Authenticated events
 WS-->>React : Channel updates
 React->>Client : Poll markets, portfolio, risk, signals, learning
 Client-->>React : Dashboard data
+React->>Client : GET /autonomous/status
+Client->>Autonomous : /autonomous/status
+Autonomous->>Orchestrator : get_autonomous_status
+Orchestrator-->>Autonomous : mode, enabled, readiness_reasons
+Autonomous-->>Client : AutonomousStatus
+Client-->>React : AutonomousStatus
+React->>Client : POST /autonomous/control
+Client->>Autonomous : /autonomous/control
+Autonomous->>Orchestrator : update_settings + get_autonomous_status
+Orchestrator-->>Autonomous : updated status
+Autonomous-->>Client : AutonomousStatus
+Client-->>React : Control result
 ```
 
 **Diagram sources**
@@ -154,6 +185,8 @@ Client-->>React : Dashboard data
 - [websocket.ts:78-282](file://blackmarket-desktop/src/services/websocket.ts#L78-L282)
 - [lib.rs:8-26](file://blackmarket-desktop/src-tauri/src/lib.rs#L8-L26)
 - [backend.rs:171-370](file://blackmarket-desktop/src-tauri/src/backend.rs#L171-L370)
+- [autonomous.py:20-48](file://src_tauri/backend/api/routes/autonomous.py#L20-L48)
+- [orchestrator.py:608-617](file://core/orchestrator.py#L608-L617)
 
 ## Detailed Component Analysis
 
@@ -330,7 +363,7 @@ State ownership:
 ```mermaid
 graph LR
 App["App.tsx<br/>Global state + refresh"] --> Overview["Overview panels<br/>Chart, Heatmap, Breadth, Volume, Long/Short, Portfolio, Risk, Assistant"]
-App --> Screens["DashboardScreens.tsx<br/>Markets, Signals, Analysis, Portfolio, Positions, Trades, Intelligence, Learning, Risk, Activity, Diagnostics, Settings"]
+App --> Screens["DashboardScreens.tsx<br/>Markets, Signals, Analysis, Portfolio, Positions, Trades, Intelligence, Learning, Autonomous, Strategy Lab, Community Library, Risk, Activity, Diagnostics, Settings"]
 Overview --> Chart["LiveMarketChart.tsx<br/>Candles + Volume + Indicators"]
 ```
 
@@ -363,6 +396,92 @@ Overview --> Chart["LiveMarketChart.tsx<br/>Candles + Volume + Indicators"]
 - [DashboardScreens.tsx:1514-1600](file://blackmarket-desktop/src/screens/DashboardScreens.tsx#L1514-L1600)
 - [LiveMarketChart.tsx:54-315](file://blackmarket-desktop/src/components/charts/LiveMarketChart.tsx#L54-L315)
 
+### Autonomous Panel and Paper-Trading-Only Enforcement
+The Autonomous panel is a dedicated dashboard screen that displays live backend autonomous engine status, recent decision records, entry controls, and Telegram connectivity testing. All execution is explicitly documented as simulated paper trading.
+
+Key behaviors:
+- The frontend polls `/autonomous/status` and `/autonomous/decisions` every five seconds.
+- The user can pause or resume new autonomous entries through `/autonomous/control`.
+- The backend rejects autonomous control when real trading is enabled or paper trading is disabled.
+- Resuming entries requires no unresolved readiness reasons.
+- The orchestrator records BLOCKED or PAUSED decisions when paper trading is disabled or autonomous entries are paused.
+- The simulator serializes balance validation and collateral reservation and logs execution outcomes without submitting real exchange orders.
+
+```mermaid
+flowchart TD
+UI["AutonomousScreen<br/>DashboardScreens.tsx"] --> Status["GET /autonomous/status"]
+UI --> Decisions["GET /autonomous/decisions"]
+UI --> Control["POST /autonomous/control"]
+Status --> Backend["autonomous.py"]
+Decisions --> Backend
+Control --> Backend
+Backend --> Orchestrator["orchestrator.py"]
+Orchestrator --> Simulator["paper_trading/simulator.py"]
+Simulator --> DecisionRecord["Decision record<br/>BLOCKED / PAUSED / EXECUTED"]
+```
+
+**Diagram sources**
+- [DashboardScreens.tsx:2070-2135](file://blackmarket-desktop/src/screens/DashboardScreens.tsx#L2070-L2135)
+- [autonomous.py:20-48](file://src_tauri/backend/api/routes/autonomous.py#L20-L48)
+- [orchestrator.py:608-617](file://core/orchestrator.py#L608-L617)
+- [simulator.py:356-381](file://paper_trading/simulator.py#L356-L381)
+
+**Updated** Added autonomous panel behavior, backend route enforcement, orchestrator readiness checks, and simulator execution logging.
+
+**Section sources**
+- [DashboardScreens.tsx:2070-2135](file://blackmarket-desktop/src/screens/DashboardScreens.tsx#L2070-L2135)
+- [autonomous.py:1-69](file://src_tauri/backend/api/routes/autonomous.py#L1-L69)
+- [orchestrator.py:608-617](file://core/orchestrator.py#L608-L617)
+- [orchestrator.py:812-833](file://core/orchestrator.py#L812-L833)
+- [simulator.py:356-381](file://paper_trading/simulator.py#L356-L381)
+
+### Model Validation Requirements and Safety Constraints
+The desktop autonomous beta design specification establishes release-blocking invariants:
+- Paper trading only; no code path submits a real exchange order.
+- No unvalidated model becomes active or influences autonomous execution.
+- Stale, incomplete, malformed, or temporally invalid market data cannot open or close positions.
+- Effective position size, leverage, daily loss, and aggregate exposure limits are enforced at every entry and position mutation.
+- Duplicate signals, orders, and position creation are prevented by durable idempotency.
+- Autonomous execution stops immediately when paused, emergency-stopped, risk-limited, or shut down.
+- Every decision records model identity, feature snapshot, reasoning evidence, risk decision, order identity, execution, and outcome.
+- Account state and trade history survive restart and restore coherently.
+- Failed tests or validation gates are never bypassed to meet a deadline.
+- The existing desktop UI theme and layout remain visually unchanged except for behavior or accessibility corrections.
+
+Configuration-level safety includes:
+- `PAPER_TRADING_ENABLED` defaults to true.
+- `REAL_TRADING_ENABLED` defaults to false.
+- `AUTO_PAPER_TRADING_ENABLED` defaults to true.
+- `MODEL_VALIDATION_REQUIRED` defaults to true.
+- Validation thresholds include minimum accuracy, F1 score, and supported metric names.
+
+**Updated** Added explicit model governance, validation gates, and configuration constraints.
+
+**Section sources**
+- [2026-11-28-desktop-autonomous-beta-design.md:8-51](file://docs/superpowers/specs/2026-11-28-desktop-autonomous-beta-design.md#L8-L51)
+- [2026-11-28-desktop-autonomous-beta-design.md:116-200](file://docs/superpowers/specs/2026-11-28-desktop-autonomous-beta-design.md#L116-L200)
+- [config.py:54-75](file://config.py#L54-L75)
+- [config.py:110-113](file://config.py#L110-L113)
+
+### Enhanced Tauri Backend API Routes
+The autonomous backend routes expose:
+- `GET /autonomous/status`: returns autonomous engine status, including mode, enabled flag, running state, entry readiness, readiness reasons, model availability, markets, open positions, open orders, learning state, and Telegram status.
+- `GET /autonomous/decisions`: returns recent autonomous decisions with a limit parameter constrained between 1 and 200.
+- `POST /autonomous/control`: toggles autonomous entries after validating paper-trading-only policy and persistence safety.
+- `GET /telegram/status`: returns Telegram configuration and connection state.
+- `POST /telegram/test`: tests Telegram connectivity and returns success or failure details.
+
+These routes enforce:
+- Paper-trading-only execution.
+- Readiness validation before resuming entries.
+- Safe persistence of autonomous settings.
+- Asynchronous execution off the event loop for synchronous SQLite reads.
+
+**Updated** Added autonomous and Telegram API route documentation.
+
+**Section sources**
+- [autonomous.py:1-69](file://src_tauri/backend/api/routes/autonomous.py#L1-L69)
+
 ### Styling Approach, Responsive Design, and Accessibility
 Styling:
 - TailwindCSS is configured as a dependency.
@@ -380,6 +499,7 @@ Accessibility:
 - Status regions use `role="status"` and `aria-live="polite"`.
 - Chart container uses `role="img"` with an accessible label.
 - Diagnostics and activity screens expose semantic headings, summaries, and alert roles.
+- The Autonomous panel uses `aria-label` for its control section and `role="status"` for feedback messages.
 
 **Section sources**
 - [package.json:25-38](file://blackmarket-desktop/package.json#L25-L38)
@@ -388,6 +508,7 @@ Accessibility:
 - [App.tsx:1493-1517](file://blackmarket-desktop/src/App.tsx#L1493-L1517)
 - [LiveMarketChart.tsx:183-205](file://blackmarket-desktop/src/components/charts/LiveMarketChart.tsx#L183-L205)
 - [LiveMarketChart.tsx:313-314](file://blackmarket-desktop/src/components/charts/LiveMarketChart.tsx#L313-L314)
+- [DashboardScreens.tsx:2116-2122](file://blackmarket-desktop/src/screens/DashboardScreens.tsx#L2116-L2122)
 
 ### Desktop-Specific Features
 Window management:
@@ -487,6 +608,7 @@ RS_Cargo --> RS_UUID
 - Candle history loading is rate-limited and deduplicated per market key.
 - Backend logs are rotated and bounded to prevent disk growth.
 - Frontend diagnostic buffers are bounded and uploaded periodically without blocking UI.
+- Autonomous status polling runs every five seconds and should not be increased without considering backend load.
 
 Recommendations:
 - Keep WebSocket channel subscriptions minimal and unsubscribe on cleanup.
@@ -494,6 +616,7 @@ Recommendations:
 - Batch related API calls when feasible.
 - Monitor diagnostics for repeated failures or high latency.
 - Limit chart data updates to incremental changes when possible.
+- Treat autonomous readiness reasons as actionable diagnostics rather than transient noise.
 
 [No sources needed since this section provides general guidance]
 
@@ -520,10 +643,24 @@ Common issues and resolutions:
   - Check symbol, market type, and timeframe.
   - Review market data status and connection state.
 
+- Autonomous entries paused or blocked:
+  - Open the Autonomous panel and inspect MODE, ENGINE, NEW ENTRIES, MODEL, OPEN POSITIONS, LEARNING, and TELEGRAM cards.
+  - Review readiness reasons when NEW ENTRIES is not ENABLED.
+  - Confirm paper trading is enabled and real trading is disabled.
+  - Check whether a validated model is available and whether the orchestrator recorded BLOCKED or PAUSED decisions.
+  - Do not force autonomous trading to appear active when validation or safety checks are failing.
+
+- Telegram test failed:
+  - Confirm Telegram is configured and enabled.
+  - Review the error message returned by `/telegram/test`.
+  - Recheck bot token and chat configuration.
+
 - Installer or release caveats:
   - Follow Windows installer build instructions.
   - Note unsigned artifacts and signing requirements.
   - Validate release readiness beyond frontend tests.
+
+**Updated** Added autonomous-specific troubleshooting for readiness reasons, model availability, and paper-trading-only enforcement.
 
 **Section sources**
 - [App.tsx:447-681](file://blackmarket-desktop/src/App.tsx#L447-L681)
@@ -531,10 +668,15 @@ Common issues and resolutions:
 - [App.tsx:1264-1282](file://blackmarket-desktop/src/App.tsx#L1264-L1282)
 - [websocket.ts:78-282](file://blackmarket-desktop/src/services/websocket.ts#L78-L282)
 - [backend.rs:171-370](file://blackmarket-desktop/src-tauri/src/backend.rs#L171-L370)
+- [DashboardScreens.tsx:2070-2135](file://blackmarket-desktop/src/screens/DashboardScreens.tsx#L2070-L2135)
+- [autonomous.py:34-48](file://src_tauri/backend/api/routes/autonomous.py#L34-L48)
+- [orchestrator.py:608-617](file://core/orchestrator.py#L608-L617)
 - [README.md:35-49](file://blackmarket-desktop/README.md#L35-L49)
 
 ## Conclusion
-Black Market AI Desktop combines a robust Tauri shell with a comprehensive React dashboard. The Rust backend supervisor ensures reliable local backend lifecycle management, while the frontend provides rich market visualization, portfolio and risk analytics, signal inspection, learning observability, and diagnostics. The service layer abstracts HTTP and WebSocket communication, enforces authentication, and records operational diagnostics. The panel-based architecture scales well for additional screens, and the styling and accessibility patterns support a professional terminal-style trading interface.
+Black Market AI Desktop combines a robust Tauri shell with a comprehensive React dashboard. The Rust backend supervisor ensures reliable local backend lifecycle management, while the frontend provides rich market visualization, portfolio and risk analytics, signal inspection, learning observability, diagnostics, settings, and the new Autonomous panel. The service layer abstracts HTTP and WebSocket communication, enforces authentication, and records operational diagnostics. The panel-based architecture scales well for additional screens, and the styling and accessibility patterns support a professional terminal-style trading interface.
+
+The desktop autonomous beta adds critical safety boundaries: paper-trading-only execution, model validation requirements, readiness checks, fail-closed behavior, and clear user-facing reasons when autonomous entries are blocked. These constraints make the first public beta safer and more auditable while preserving the existing product architecture.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
@@ -549,7 +691,14 @@ Black Market AI Desktop combines a robust Tauri shell with a comprehensive React
   - Hosted: `/api/backend/events/stream`
 - WebSocket channels:
   - `market_updates`, `price_updates`, `signal_updates`, `portfolio_updates`, `position_updates`, `risk_updates`, `system_events`, `learning_updates`
+- Autonomous endpoints:
+  - `GET /autonomous/status`
+  - `GET /autonomous/decisions?limit=...`
+  - `POST /autonomous/control`
+  - `GET /telegram/status`
+  - `POST /telegram/test`
 
 **Section sources**
 - [backendClient.ts:188-204](file://blackmarket-desktop/src/services/backendClient.ts#L188-L204)
 - [websocket.ts:8-16](file://blackmarket-desktop/src/services/websocket.ts#L8-L16)
+- [autonomous.py:20-68](file://src_tauri/backend/api/routes/autonomous.py#L20-L68)

@@ -9,9 +9,19 @@
 - [trainer.py](file://learning/trainer.py)
 - [backtest_engine.py](file://learning/backtest_engine.py)
 - [confidence_gate.py](file://learning/confidence_gate.py)
+- [walkforward_validator.py](file://learning/walkforward_validator.py)
+- [simulator.py](file://paper_trading/simulator.py)
 - [models.py](file://database/models.py)
 - [repositories.py](file://database/repositories.py)
 </cite>
+
+## Update Summary
+**Changes Made**
+- Enhanced backtesting infrastructure with proper chronological simulation and data validation
+- Added intraday price simulation with realistic stop-loss/take-profit handling
+- Implemented mark-to-market equity tracking for accurate performance measurement
+- Improved parameter sensitivity analysis for robust model optimization
+- Enhanced data integrity checks and historical data validation
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -19,10 +29,11 @@
 3. [Core Components](#core-components)
 4. [Architecture Overview](#architecture-overview)
 5. [Detailed Component Analysis](#detailed-component-analysis)
-6. [Dependency Analysis](#dependency-analysis)
-7. [Performance Considerations](#performance-considerations)
-8. [Troubleshooting Guide](#troubleshooting-guide)
-9. [Conclusion](#conclusion)
+6. [Enhanced Backtesting Infrastructure](#enhanced-backtesting-infrastructure)
+7. [Dependency Analysis](#dependency-analysis)
+8. [Performance Considerations](#performance-considerations)
+9. [Troubleshooting Guide](#troubleshooting-guide)
+10. [Conclusion](#conclusion)
 
 ## Introduction
 This document explains the model lifecycle management system that handles model versions, promotion, and retirement across development, validation, production deployment, and rollback. It covers:
@@ -48,6 +59,10 @@ Backtester["HistoricalBacktester<br/>Simulation"]
 Gate["ModelPromotionGate<br/>Safety Gate"]
 Analyzer["PerformanceAnalyzer<br/>Regression Detection"]
 Lifecycle["ModelLifecycle<br/>Metrics + Integrity"]
+WalkForward["WalkForwardValidator<br/>Chronological Validation"]
+end
+subgraph "Paper Trading"
+Simulator["PaperTradingSimulator<br/>Mark-to-Market Equity"]
 end
 subgraph "Database"
 Registry["ModelRegistryModel"]
@@ -55,22 +70,26 @@ Repo["Repository<br/>Promote/Rollback"]
 end
 Trainer --> Gate
 Trainer --> Orchestrator
+Trainer --> WalkForward
 Orchestrator --> Repo
 Manager --> Repo
 Evolution --> Backtester
 Evolution --> Manager
 Analyzer --> Repo
 Manager --> Lifecycle
+Backtester --> Simulator
 ```
 
 **Diagram sources**
 - [trainer.py:27-395](file://learning/trainer.py#L27-L395)
 - [model_manager.py:73-540](file://learning/model_manager.py#L73-L540)
 - [strategy_evolution.py:134-728](file://learning/strategy_evolution.py#L134-L728)
-- [backtest_engine.py:113-800](file://learning/backtest_engine.py#L113-L800)
+- [backtest_engine.py:113-899](file://learning/backtest_engine.py#L113-L899)
 - [confidence_gate.py:86-338](file://learning/confidence_gate.py#L86-L338)
 - [performance_analyzer.py:15-258](file://learning/performance_analyzer.py#L15-L258)
 - [model_lifecycle.py:15-112](file://learning/model_lifecycle.py#L15-L112)
+- [walkforward_validator.py:25-300](file://learning/walkforward_validator.py#L25-L300)
+- [simulator.py:78-162](file://paper_trading/simulator.py#L78-L162)
 - [models.py:243-258](file://database/models.py#L243-L258)
 - [repositories.py:426-542](file://database/repositories.py#L426-L542)
 
@@ -78,10 +97,12 @@ Manager --> Lifecycle
 - [trainer.py:27-395](file://learning/trainer.py#L27-L395)
 - [model_manager.py:73-540](file://learning/model_manager.py#L73-L540)
 - [strategy_evolution.py:134-728](file://learning/strategy_evolution.py#L134-L728)
-- [backtest_engine.py:113-800](file://learning/backtest_engine.py#L113-L800)
+- [backtest_engine.py:113-899](file://learning/backtest_engine.py#L113-L899)
 - [confidence_gate.py:86-338](file://learning/confidence_gate.py#L86-L338)
 - [performance_analyzer.py:15-258](file://learning/performance_analyzer.py#L15-L258)
 - [model_lifecycle.py:15-112](file://learning/model_lifecycle.py#L15-L112)
+- [walkforward_validator.py:25-300](file://learning/walkforward_validator.py#L25-L300)
+- [simulator.py:78-162](file://paper_trading/simulator.py#L78-L162)
 - [models.py:243-258](file://database/models.py#L243-L258)
 - [repositories.py:426-542](file://database/repositories.py#L426-L542)
 
@@ -89,19 +110,21 @@ Manager --> Lifecycle
 - **Model Lifecycle Coordinator (LearningOrchestrator)**: Coordinates labeling outcomes, checking retraining needs, validating promotion evidence, promoting candidates, updating runtime aliases, and reloading predictors.
 - **Model Manager**: Manages champion/challenger relationships, registers challengers with artifact digests, evaluates against walk-forward validation and economic evidence, compares with champions, promotes only when all criteria pass, and supports rollback to verified checkpoints.
 - **Strategy Evolution Engine**: Generates parameterized experiments, validates them within allowed evolution space, runs historical backtests with holdout isolation, performs shadow testing against baseline, and promotes accepted experiments while restoring baselines on rollback.
-- **Historical Backtester**: Provides realistic simulation with fees, slippage, funding, liquidation, drawdown, risk ratios, and out-of-sample evaluation.
+- **Historical Backtester**: Provides realistic simulation with fees, slippage, funding, liquidation, drawdown, risk ratios, out-of-sample evaluation, and enhanced chronological data validation.
 - **Model Promotion Gate**: Enforces classification thresholds, calibration, net expectancy, drawdown, stability, regime coverage, and champion comparison.
 - **Performance Analyzer**: Detects performance regressions by strategy, regime, symbol, confidence miscalibration, and model version; proposes corrective actions.
 - **Model Lifecycle Utilities**: Computes SHA-256 artifact digests, verifies artifacts, and calculates classification and trading metrics for honest reporting.
+- **WalkForward Validator**: Ensures chronological data integrity with purged timestamps and prevents look-ahead bias.
 
 **Section sources**
 - [trainer.py:342-395](file://learning/trainer.py#L342-L395)
 - [model_manager.py:73-540](file://learning/model_manager.py#L73-L540)
 - [strategy_evolution.py:134-728](file://learning/strategy_evolution.py#L134-L728)
-- [backtest_engine.py:113-800](file://learning/backtest_engine.py#L113-L800)
+- [backtest_engine.py:113-899](file://learning/backtest_engine.py#L113-L899)
 - [confidence_gate.py:86-338](file://learning/confidence_gate.py#L86-L338)
 - [performance_analyzer.py:15-258](file://learning/performance_analyzer.py#L15-L258)
 - [model_lifecycle.py:15-112](file://learning/model_lifecycle.py#L15-L112)
+- [walkforward_validator.py:25-300](file://learning/walkforward_validator.py#L25-L300)
 
 ## Architecture Overview
 The lifecycle follows a strict sequence from data preparation through validation, promotion, and activation.
@@ -110,12 +133,14 @@ The lifecycle follows a strict sequence from data preparation through validation
 sequenceDiagram
 participant Data as "DatasetBuilder"
 participant Trainer as "ModelTrainer"
+participant WFV as "WalkForwardValidator"
 participant Gate as "ModelPromotionGate"
 participant Repo as "Repository"
 participant Orchestrator as "LearningOrchestrator"
 participant Predictor as "Predictor"
 Data->>Trainer : Build dataset with timestamps + metadata
-Trainer->>Trainer : Walk-forward validation (purged timestamps)
+Trainer->>WFV : Validate with purged timestamps
+WFV-->>Trainer : Chronological validation results
 Trainer->>Gate : Evaluate OOF + economic evidence
 alt Gate passes
 Trainer->>Repo : Register candidate with complete gate evidence
@@ -134,6 +159,7 @@ end
 - [trainer.py:154-205](file://learning/trainer.py#L154-L205)
 - [trainer.py:251-268](file://learning/trainer.py#L251-L268)
 - [trainer.py:379-395](file://learning/trainer.py#L379-L395)
+- [walkforward_validator.py:43-259](file://learning/walkforward_validator.py#L43-L259)
 - [repositories.py:487-511](file://database/repositories.py#L487-L511)
 
 **Section sources**
@@ -141,6 +167,7 @@ end
 - [trainer.py:154-205](file://learning/trainer.py#L154-L205)
 - [trainer.py:251-268](file://learning/trainer.py#L251-L268)
 - [trainer.py:379-395](file://learning/trainer.py#L379-L395)
+- [walkforward_validator.py:43-259](file://learning/walkforward_validator.py#L43-L259)
 - [repositories.py:487-511](file://database/repositories.py#L487-L511)
 
 ## Detailed Component Analysis
@@ -288,6 +315,7 @@ Responsibilities:
 - Ensure no look-ahead by reading only closed candles at simulated time.
 - Isolate out-of-sample evaluation window.
 - Compute comprehensive metrics, drawdown, risk ratios, and performance attribution.
+- Validate historical data coverage and abort if insufficient.
 
 Key behaviors:
 - `_load_historical_data` validates candle coverage and aborts if insufficient.
@@ -392,6 +420,95 @@ Key behaviors:
 **Section sources**
 - [model_lifecycle.py:15-112](file://learning/model_lifecycle.py#L15-L112)
 
+## Enhanced Backtesting Infrastructure
+
+### Chronological Simulation with Data Validation
+The enhanced backtesting engine provides rigorous chronological simulation with comprehensive data validation:
+
+- **Historical Data Validation**: Validates that cached candles cover the requested simulation window, aborting if insufficient data exists rather than simulating on unrelated live data.
+- **Closed Candle Enforcement**: Only reads fully closed candles at or before the simulated clock, preventing look-ahead bias.
+- **Timeframe Resolution**: Automatically determines primary timeframe for iteration and handles multiple timeframes simultaneously.
+
+```mermaid
+flowchart TD
+Config["Backtest Configuration"] --> ValidateData["Validate Historical Data Coverage"]
+ValidateData --> CheckCoverage["Check 50% Window Coverage"]
+CheckCoverage --> |Insufficient| Abort["Abort Backtest"]
+CheckCoverage --> |Sufficient| Simulate["Chronological Simulation"]
+Simulate --> ClosedCandles["Read Only Closed Candles"]
+ClosedCandles --> SignalGen["Generate Signals Without Look-Ahead"]
+SignalGen --> TradeExec["Execute Trades With Realistic Costs"]
+TradeExec --> ExitMgmt["Manage Exits Conservatively"]
+ExitMgmt --> EquityCalc["Calculate Mark-to-Market Equity"]
+```
+
+**Diagram sources**
+- [backtest_engine.py:235-270](file://learning/backtest_engine.py#L235-L270)
+- [backtest_engine.py:358-369](file://learning/backtest_engine.py#L358-L369)
+- [backtest_engine.py:377-429](file://learning/backtest_engine.py#L377-L429)
+
+### Intraday Price Simulation
+The enhanced simulation includes sophisticated intraday price handling:
+
+- **Stop-Loss/Take-Profit Logic**: Uses conservative stop-first rule, checking intrabar high/low touches against stops and targets.
+- **Liquidation Handling**: Properly handles futures liquidation scenarios with realistic margin calls.
+- **Position Management**: Maintains open positions even during entry halts, ensuring stops and targets continue to execute.
+
+Key features:
+- `_check_exit` evaluates one bar, returning mark price, exit price, and exit reason using only closed candles.
+- Conservative stop-first rule ensures stops fill when market could have reached them.
+- Liquidation checks for futures positions with proper margin calculations.
+
+**Section sources**
+- [backtest_engine.py:509-548](file://learning/backtest_engine.py#L509-L548)
+
+### Mark-to-Market Equity Tracking
+The system implements comprehensive mark-to-market equity tracking:
+
+- **Real-Time Unrealized PnL**: Calculates unrealized PnL for all open positions at each simulation step.
+- **Equity Curve Generation**: Records marked-to-market equity (realized balance + unrealized PnL) throughout simulation.
+- **Final Position Reconciliation**: Closes remaining positions at last observed simulated price, not entry price.
+
+Implementation details:
+- `_unrealized_pnl` calculates gross unrealized PnL for mark-to-market equity.
+- Equity curve includes both realized and unrealized components.
+- Final position closure ensures accurate end-of-test equity values.
+
+**Section sources**
+- [backtest_engine.py:342-356](file://learning/backtest_engine.py#L342-L356)
+- [backtest_engine.py:371-376](file://learning/backtest_engine.py#L371-L376)
+
+### Improved Parameter Sensitivity Analysis
+The enhanced parameter sensitivity analysis provides robust optimization capabilities:
+
+- **Grid-Based Testing**: Tests multiple parameter values systematically across the defined grid.
+- **Isolated Runs**: Each parameter combination runs independently with consistent base configuration.
+- **Comprehensive Metrics**: Tracks Sharpe ratio, return, drawdown, and trade count for each parameter set.
+
+Key benefits:
+- Prevents overfitting by testing parameters in isolation.
+- Provides clear sensitivity curves for critical parameters.
+- Supports automated parameter selection based on performance metrics.
+
+**Section sources**
+- [backtest_engine.py:626-670](file://learning/backtest_engine.py#L626-L670)
+
+### WalkForward Validator Enhancements
+The walk-forward validator has been enhanced with improved chronological integrity:
+
+- **Timestamp Validation**: Ensures timestamps are in chronological order and properly aligned with features/targets.
+- **Purge Gap Enforcement**: Applies configurable purge gaps to prevent data leakage between train/test splits.
+- **Multi-Symbol Support**: Handles multiple symbols sharing the same candle close time while maintaining chronological integrity.
+
+Critical validations:
+- Rejects out-of-order timestamps with clear error messages.
+- Validates alignment between features, targets, and timestamps.
+- Supports both datetime objects and millisecond timestamps.
+
+**Section sources**
+- [walkforward_validator.py:73-98](file://learning/walkforward_validator.py#L73-L98)
+- [walkforward_validator.py:99-134](file://learning/walkforward_validator.py#L99-L134)
+
 ## Dependency Analysis
 The lifecycle components depend on each other and on persistent storage.
 
@@ -400,9 +517,11 @@ graph LR
 Dataset["DatasetBuilder"] --> Trainer["ModelTrainer"]
 Trainer --> Gate["ModelPromotionGate"]
 Trainer --> Repo["Repository"]
+Trainer --> WFV["WalkForwardValidator"]
 Orchestrator["LearningOrchestrator"] --> Repo
 Manager["ModelManager"] --> Repo
 Evolution["StrategyEvolutionEngine"] --> Backtester["HistoricalBacktester"]
+Backtester --> Simulator["PaperTradingSimulator"]
 Evolution --> Manager
 Analyzer["PerformanceAnalyzer"] --> Repo
 Lifecycle["ModelLifecycle"] --> Manager
@@ -412,19 +531,23 @@ Lifecycle["ModelLifecycle"] --> Manager
 - [trainer.py:27-395](file://learning/trainer.py#L27-L395)
 - [model_manager.py:73-540](file://learning/model_manager.py#L73-L540)
 - [strategy_evolution.py:134-728](file://learning/strategy_evolution.py#L134-L728)
-- [backtest_engine.py:113-800](file://learning/backtest_engine.py#L113-L800)
+- [backtest_engine.py:113-899](file://learning/backtest_engine.py#L113-L899)
 - [confidence_gate.py:86-338](file://learning/confidence_gate.py#L86-L338)
 - [performance_analyzer.py:15-258](file://learning/performance_analyzer.py#L15-L258)
 - [model_lifecycle.py:15-112](file://learning/model_lifecycle.py#L15-L112)
+- [walkforward_validator.py:25-300](file://learning/walkforward_validator.py#L25-L300)
+- [simulator.py:78-162](file://paper_trading/simulator.py#L78-L162)
 
 **Section sources**
 - [trainer.py:27-395](file://learning/trainer.py#L27-L395)
 - [model_manager.py:73-540](file://learning/model_manager.py#L73-L540)
 - [strategy_evolution.py:134-728](file://learning/strategy_evolution.py#L134-L728)
-- [backtest_engine.py:113-800](file://learning/backtest_engine.py#L113-L800)
+- [backtest_engine.py:113-899](file://learning/backtest_engine.py#L113-L899)
 - [confidence_gate.py:86-338](file://learning/confidence_gate.py#L86-L338)
 - [performance_analyzer.py:15-258](file://learning/performance_analyzer.py#L15-L258)
 - [model_lifecycle.py:15-112](file://learning/model_lifecycle.py#L15-L112)
+- [walkforward_validator.py:25-300](file://learning/walkforward_validator.py#L25-L300)
+- [simulator.py:78-162](file://paper_trading/simulator.py#L78-L162)
 
 ## Performance Considerations
 - Use purged timestamp walk-forward validation to prevent leakage and ensure chronological integrity.
@@ -433,6 +556,10 @@ Lifecycle["ModelLifecycle"] --> Manager
 - Verify model artifacts with SHA-256 digests before promotion or rollback.
 - Limit evolution-space modifications and protect safety boundaries to maintain system stability.
 - Separate in-sample and out-of-sample evaluation windows to avoid optimistic bias.
+- **New**: Validate historical data coverage before running backtests to prevent simulation on incomplete datasets.
+- **New**: Use mark-to-market equity tracking for accurate performance measurement during simulation.
+- **New**: Apply conservative stop-first rules for intraday price simulation to prevent unrealistic fills.
+- **New**: Conduct parameter sensitivity analysis to identify robust parameter ranges and avoid overfitting.
 
 [No sources needed since this section provides general guidance]
 
@@ -463,6 +590,15 @@ Common issues and resolutions:
 - **Performance regression detected**: Review analyzer reports for strategy/regime/symbol/model failures and follow proposed actions.
   - See: [performance_analyzer.py:123-181](file://learning/performance_analyzer.py#L123-L181), [performance_analyzer.py:183-258](file://learning/performance_analyzer.py#L183-L258)
 
+- **Backtest aborted due to insufficient data**: Ensure historical candles are collected for the requested time window and symbol/market/timeframe combinations.
+  - See: [backtest_engine.py:235-270](file://learning/backtest_engine.py#L235-L270)
+
+- **Chronological validation errors**: Verify timestamps are in chronological order and properly aligned with features and targets.
+  - See: [walkforward_validator.py:73-98](file://learning/walkforward_validator.py#L73-L98)
+
+- **Look-ahead bias detected**: Ensure only closed candles are used for signal generation and exits use conservative stop-first logic.
+  - See: [backtest_engine.py:358-369](file://learning/backtest_engine.py#L358-L369), [backtest_engine.py:509-548](file://learning/backtest_engine.py#L509-L548)
+
 **Section sources**
 - [trainer.py:41-63](file://learning/trainer.py#L41-L63)
 - [confidence_gate.py:91-215](file://learning/confidence_gate.py#L91-L215)
@@ -471,6 +607,10 @@ Common issues and resolutions:
 - [strategy_evolution.py:331-380](file://learning/strategy_evolution.py#L331-L380)
 - [performance_analyzer.py:123-181](file://learning/performance_analyzer.py#L123-L181)
 - [performance_analyzer.py:183-258](file://learning/performance_analyzer.py#L183-L258)
+- [backtest_engine.py:235-270](file://learning/backtest_engine.py#L235-L270)
+- [walkforward_validator.py:73-98](file://learning/walkforward_validator.py#L73-L98)
+- [backtest_engine.py:358-369](file://learning/backtest_engine.py#L358-L369)
+- [backtest_engine.py:509-548](file://learning/backtest_engine.py#L509-L548)
 
 ## Conclusion
 The model lifecycle management system provides a rigorous, fail-closed pathway from development through production deployment and eventual rollback. It combines:
@@ -481,7 +621,8 @@ The model lifecycle management system provides a rigorous, fail-closed pathway f
 - Artifact integrity verification.
 - Controlled strategy experimentation with safety boundaries.
 - Continuous performance analysis and regression detection.
+- **Enhanced**: Robust backtesting infrastructure with proper chronological simulation, data validation, intraday price simulation, mark-to-market equity tracking, and improved parameter sensitivity analysis.
 
-This design ensures that only models demonstrating robust out-of-sample performance, stability, and economic viability are activated, while preserving the ability to roll back safely when performance degrades.
+This design ensures that only models demonstrating robust out-of-sample performance, stability, and economic viability are activated, while preserving the ability to roll back safely when performance degrades. The enhanced backtesting infrastructure further strengthens the system by providing more realistic simulations, better data integrity checks, and more reliable parameter optimization capabilities.
 
 [No sources needed since this section summarizes without analyzing specific files]
